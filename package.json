@@ -1,6 +1,20 @@
 {
-  "dependencies": {
+  "name": "game",
+  "author": "Yanis Hamburger & Stefanoz",
+  "license": "MIT",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc"
+  },
+  "devDependencies": {
     "typescript": "^6.0.3"
+  },
+  "peerDependencies": {
+    "discord.js": "^14.26.4"
   },
   "optionalDependencies": {
     "discord.js": "^14.26.4"
