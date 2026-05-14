@@ -1,4 +1,4 @@
-// games/PowerFour.ts
+// games/Connect4.ts
 
 import type { Connect4Options } from "../structures/Types";
 
@@ -7,26 +7,34 @@ import {
   ButtonBuilder,
   ButtonStyle,
   ComponentType,
-  EmbedBuilder,
+  ContainerBuilder,
+  TextDisplayBuilder,
+  SeparatorBuilder,
+  SeparatorSpacingSize,
   Interaction,
   Client,
   User,
   ButtonInteraction,
   MessageFlags,
+  Message,
+  Colors,
 } from "discord.js";
 
 type BoardCell = 0 | 1 | 2;
 type Board = BoardCell[][];
 
-const EMOJIS: Record<BoardCell, string> = {
-  0: "⚫",
-  1: "🔴",
-  2: "🟡",
-};
+const EMOJIS: Record<BoardCell, string> = { 0: "⬛", 1: "🔴", 2: "🟡" };
+const WIN_EMOJIS: Record<1 | 2, string> = { 1: "🟠", 2: "⚪" };
+const COL_NUMBERS = "1️⃣ 2️⃣ 3️⃣ 4️⃣ 5️⃣ 6️⃣ 7️⃣";
+const DIRECTIONS = [[0, 1], [1, 0], [1, 1], [1, -1]] as const;
 
 const ROWS = 6;
 const COLS = 7;
 const COLLECTOR_TIME = 300_000;
+
+const COLOR_PLAY = 0x5865f2;
+const COLOR_WIN  = 0xffd700;
+const COLOR_DRAW = 0x808080;
 
 export default class Connect4 {
   private readonly client: Client;
@@ -35,31 +43,32 @@ export default class Connect4 {
 
   private board: Board;
   private currentPlayer: 0 | 1;
-  private message: any;
+  private message: Message | null = null;
+  private winningCells: Set<string> = new Set();
 
-  constructor(
-    client: Client,
-    interaction: Interaction,
-    options: Connect4Options,
-  ) {
+  constructor(client: Client, interaction: Interaction, options: Connect4Options) {
     this.client = client;
     this.interaction = interaction;
     this.players = [options.player1, options.player2];
     this.currentPlayer = 0;
-    this.board = this.createBoard();
-  }
-
-  private createBoard(): Board {
-    return Array.from(
-      { length: ROWS },
-      () => Array(COLS).fill(0) as BoardCell[],
-    );
+    this.board = Array.from({ length: ROWS }, () => Array(COLS).fill(0) as BoardCell[]);
   }
 
   private renderBoard(): string {
-    return this.board
-      .map((row) => row.map((cell) => EMOJIS[cell]).join(""))
+    const target = (this.currentPlayer + 1) as 1 | 2;
+    const winEmoji = WIN_EMOJIS[target];
+
+    const grid = this.board
+      .map((row, r) =>
+        row
+          .map((cell, c) =>
+            this.winningCells.has(`${r},${c}`) ? winEmoji : EMOJIS[cell],
+          )
+          .join(" "),
+      )
       .join("\n");
+
+    return `${COL_NUMBERS}\n${grid}`;
   }
 
   private async drop(col: number): Promise<boolean> {
@@ -73,152 +82,144 @@ export default class Connect4 {
   }
 
   private isDraw(): boolean {
-    return this.board.every((row) => row.every((cell) => cell !== 0));
+    return this.board[0]!.every((cell) => cell !== 0);
   }
 
   private checkWin(): boolean {
     const target = (this.currentPlayer + 1) as BoardCell;
-    const directions = [
-      [0, 1],
-      [1, 0],
-      [1, 1],
-      [1, -1],
-    ];
 
     for (let row = 0; row < ROWS; row++) {
       for (let col = 0; col < COLS; col++) {
-        for (const [rowDir, colDir] of directions) {
-          if (this.checkDirection(row, col, rowDir!, colDir!, target))
+        for (const [rd, cd] of DIRECTIONS) {
+          const cells: [number, number][] = [];
+          let win = true;
+
+          for (let i = 0; i < 4; i++) {
+            const r = row + rd * i;
+            const c = col + cd * i;
+            if (r < 0 || r >= ROWS || c < 0 || c >= COLS || this.board[r]![c] !== target) {
+              win = false;
+              break;
+            }
+            cells.push([r, c]);
+          }
+
+          if (win) {
+            for (const [r, c] of cells) this.winningCells.add(`${r},${c}`);
             return true;
+          }
         }
       }
     }
     return false;
   }
 
-  private checkDirection(
-    row: number,
-    col: number,
-    rowDir: number,
-    colDir: number,
-    target: BoardCell,
-  ): boolean {
-    for (let i = 0; i < 4; i++) {
-      const r = row + rowDir * i;
-      const c = col + colDir * i;
-      if (
-        r < 0 ||
-        r >= ROWS ||
-        c < 0 ||
-        c >= COLS ||
-        this.board[r]![c] !== target
-      )
-        return false;
-    }
-    return true;
-  }
-
   private createButtons(disabled = false): ActionRowBuilder<ButtonBuilder>[] {
-    const row = new ActionRowBuilder<ButtonBuilder>();
-    for (let i = 0; i < COLS; i++) {
-      row.addComponents(
-        new ButtonBuilder()
-          .setCustomId(`powerfour_${i}`)
-          .setLabel(`${i + 1}`)
-          .setStyle(ButtonStyle.Secondary)
-          .setDisabled(disabled),
-      );
+    const rows: ActionRowBuilder<ButtonBuilder>[] = [];
+
+    for (let i = 0; i < COLS; i += 5) {
+      const row = new ActionRowBuilder<ButtonBuilder>();
+      for (let j = i; j < i + 5 && j < COLS; j++) {
+        row.addComponents(
+          new ButtonBuilder()
+            .setCustomId(`c4_${j}`)
+            .setLabel(`${j + 1}`)
+            .setStyle(ButtonStyle.Secondary)
+            .setDisabled(disabled),
+        );
+      }
+      rows.push(row);
     }
-    return [row];
+
+    return rows;
   }
 
-  private buildEmbed(description: string): EmbedBuilder {
-    return new EmbedBuilder()
-      .setTitle("Puissance 4")
-      .setDescription(description);
-  }
+  private buildContainer(status: string, color: number, disabled = false): ContainerBuilder {
+    const [p1, p2] = this.players;
 
-  private getBoardDescription(suffix: string): string {
-    return `${this.renderBoard()}\n\n${suffix}`;
+    return new ContainerBuilder()
+      .setAccentColor(color)
+      .addTextDisplayComponents(
+        new TextDisplayBuilder().setContent(`##  Puissance 4`),
+      )
+      .addTextDisplayComponents(
+        new TextDisplayBuilder().setContent(
+          `🔴 **${p1!.username}**  vs  🟡 **${p2!.username}**`,
+        ),
+      )
+      .addSeparatorComponents(
+        new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small),
+      )
+      .addTextDisplayComponents(
+        new TextDisplayBuilder().setContent(this.renderBoard()),
+      )
+      .addSeparatorComponents(
+        new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small),
+      )
+      .addTextDisplayComponents(
+        new TextDisplayBuilder().setContent(status),
+      )
+      .addActionRowComponents(...this.createButtons(disabled));
   }
 
   async start(): Promise<void> {
     if (!this.interaction.isRepliable()) return;
 
-    const currentUser = this.players[this.currentPlayer];
-
-    this.message = await this.interaction.reply({
-      embeds: [
-        this.buildEmbed(this.getBoardDescription(`Tour de ${currentUser}`)),
-      ],
-      components: this.createButtons(),
+    const response = await this.interaction.reply({
+      components: [this.buildContainer(`Tour de 🔴 ${this.players[0]}`, COLOR_PLAY)],
+      flags: MessageFlags.IsComponentsV2,
       withResponse: true,
     });
+
+    this.message = response.resource!.message!;
 
     const collector = this.message.createMessageComponentCollector({
       componentType: ComponentType.Button,
       time: COLLECTOR_TIME,
     });
 
-    collector.on("collect", (button: ButtonInteraction) =>
-      this.handleButton(button),
-    );
+    collector.on("collect", (btn: ButtonInteraction) => this.handleButton(btn));
     collector.on("end", () => this.handleEnd());
   }
 
   private async handleButton(button: ButtonInteraction): Promise<void> {
-    const player = this.players[this.currentPlayer];
+    const player = this.players[this.currentPlayer]!;
 
-    if (button.user.id !== player!.id) {
-      return void (await button.reply({
-        content: "Ce n'est pas ton tour.",
-        flags: MessageFlags.Ephemeral,
-      }));
-    }
+    if (button.user.id !== player.id)
+      return void button.reply({ embeds:[{description:"❌ Ce n'est pas ton tour.",color:Colors.Red}], flags: MessageFlags.Ephemeral });
 
     const col = Number(button.customId.split("_")[1]);
 
-    if (!(await this.drop(col))) {
-      return void (await button.reply({
-        content: "Cette colonne est pleine.",
-        flags: MessageFlags.Ephemeral,
-      }));
-    }
+    if (!(await this.drop(col)))
+      return void button.reply({ embeds:[{description:"❌ Cette colonne est pleine.",color:Colors.Red}] , flags: MessageFlags.Ephemeral });
 
-    if (this.checkWin()) {
-      return void (await button.update({
-        embeds: [
-          this.buildEmbed(this.getBoardDescription(`${player} a gagné !`)),
-        ],
-        components: this.createButtons(true),
-      }));
-    }
+    if (this.checkWin())
+      return void button.update({
+        components: [this.buildContainer(
+          `🏆 ${EMOJIS[this.currentPlayer + 1 as 1 | 2]} **${player.username}** a gagné !`,
+          COLOR_WIN,
+          true,
+        )],
+      });
 
-    if (this.isDraw()) {
-      return void (await button.update({
-        embeds: [this.buildEmbed(this.getBoardDescription("Match nul."))],
-        components: this.createButtons(true),
-      }));
-    }
+    if (this.isDraw())
+      return void button.update({
+        components: [this.buildContainer("🤝 **Match nul !**", COLOR_DRAW, true)],
+      });
 
     this.currentPlayer = this.currentPlayer === 0 ? 1 : 0;
+    const next = this.players[this.currentPlayer]!;
+    const emoji = EMOJIS[this.currentPlayer + 1 as 1 | 2];
 
     await button.update({
-      embeds: [
-        this.buildEmbed(
-          this.getBoardDescription(
-            `Tour de ${this.players[this.currentPlayer]}`,
-          ),
-        ),
-      ],
-      components: this.createButtons(),
+      components: [this.buildContainer(`Tour de ${emoji} ${next}`, COLOR_PLAY)],
     });
   }
 
   private async handleEnd(): Promise<void> {
     if (!this.message) return;
-    await this.message
-      .edit({ components: this.createButtons(true) })
-      .catch(() => {});
+    await this.message.edit({
+      components: [this.buildContainer("⏱️ Temps écoulé.", COLOR_DRAW, true)],
+    }).catch(() => {});
   }
 }

@@ -1,13 +1,4 @@
 {
-<<<<<<< HEAD
-    "dependencies": {
-        "typescript": "^6.0.3"
-    },
-    "optionalDependencies": {
-        "discord.js": "^14.26.4"
-    }
-}
-=======
   "name": "game",
   "author": "Yanis Hamburger & Stefanoz",
   "license": "MIT",
@@ -29,4 +20,3 @@
     "discord.js": "^14.26.4"
   }
 }
->>>>>>> 53d03d5790143690d827a71f35f2991a9ee24dd1

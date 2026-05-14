@@ -7,4 +7,15 @@ export enum GameNameType {
 export interface Connect4Options {
     player1: User;
     player2: User;
+    lang: {
+      title?: string;
+      win?: string;
+      draw?: string;
+      columnFull?: string;
+      notYourTurn?: string;
+      column?: string;
+      description?: string;
+    }
 };
+
+

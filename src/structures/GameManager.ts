@@ -11,10 +11,12 @@ export class GameManager {
         this.client = client;
     };
 
-    createGame(gameName: GameNameType, interaction: Interaction, options: Connect4Options) {
+    async createGame(gameName: GameNameType, interaction: Interaction, options: Connect4Options) {
         switch(gameName){
             case GameNameType.Connect4: {
-                return new Connect4(this.client, interaction, options);
+                const connect4 = new Connect4(this.client, interaction, options);
+                await connect4.start();
+                return;
             };
             default: {
                 throw new Error("Game not found.");
