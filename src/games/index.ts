@@ -1,1 +1,1 @@
-export 
+export { default as Connect4 } from "./Connect4";

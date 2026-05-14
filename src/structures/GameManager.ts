@@ -1,7 +1,8 @@
+import type { Connect4Options } from "./Types";
+
 import { Client, Interaction } from "discord.js";
 import { GameNameType } from "./Types";
-
-
+import { Connect4 } from "../games";
 
 export class GameManager {
     client: Client;
@@ -10,10 +11,10 @@ export class GameManager {
         this.client = client;
     };
 
-    createGame(gameName: GameNameType, interaction: Interaction) {
+    createGame(gameName: GameNameType, interaction: Interaction, options: Connect4Options) {
         switch(gameName){
-            case GameNameType.PowerFour: {
-                
+            case GameNameType.Connect4: {
+                return new Connect4(this.client, interaction, options);
             };
 
             default: {

@@ -1,8 +1,8 @@
 {
-  "dependencies": {
-    "typescript": "^6.0.3"
-  },
-  "optionalDependencies": {
-    "discord.js": "^14.26.4"
-  }
+    "dependencies": {
+        "typescript": "^6.0.3"
+    },
+    "optionalDependencies": {
+        "discord.js": "^14.26.4"
+    }
 }
