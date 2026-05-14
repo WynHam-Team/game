@@ -12,7 +12,6 @@ import {
   SeparatorBuilder,
   SeparatorSpacingSize,
   Interaction,
-  Client,
   User,
   ButtonInteraction,
   MessageFlags,
@@ -31,13 +30,13 @@ const DIRECTIONS = [[0, 1], [1, 0], [1, 1], [1, -1]] as const;
 const ROWS = 6;
 const COLS = 7;
 const COLLECTOR_TIME = 300_000;
+const INVITE_TIME = 30_000;
 
 const COLOR_PLAY = 0x5865f2;
 const COLOR_WIN  = 0xffd700;
 const COLOR_DRAW = 0x808080;
 
 export default class Connect4 {
-  private readonly client: Client;
   private readonly interaction: Interaction;
   private readonly players: [User, User];
 
@@ -45,9 +44,9 @@ export default class Connect4 {
   private currentPlayer: 0 | 1;
   private message: Message | null = null;
   private winningCells: Set<string> = new Set();
+  private gameOver = false;
 
-  constructor(client: Client, interaction: Interaction, options: Connect4Options) {
-    this.client = client;
+  constructor(interaction: Interaction, options: Connect4Options) {
     this.interaction = interaction;
     this.players = [options.player1, options.player2];
     this.currentPlayer = 0;
@@ -162,16 +161,125 @@ export default class Connect4 {
       .addActionRowComponents(...this.createButtons(disabled));
   }
 
+  private buildInviteContainer(status: string, color: number, disabled = false): ContainerBuilder {
+    const [challenger, challenged] = this.players;
+
+    return new ContainerBuilder()
+      .setAccentColor(color)
+      .addTextDisplayComponents(
+        new TextDisplayBuilder().setContent(`## ⚔️ Défi Puissance 4`),
+      )
+      .addTextDisplayComponents(
+        new TextDisplayBuilder().setContent(
+          `🔴 **${challenger!.username}** défie 🟡 **${challenged!.username}** !\n\n${status}`,
+        ),
+      )
+      .addSeparatorComponents(
+        new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small),
+      )
+      .addActionRowComponents(
+        new ActionRowBuilder<ButtonBuilder>().addComponents(
+          new ButtonBuilder()
+            .setCustomId("c4_accept")
+            .setLabel("✅ Accepter")
+            .setStyle(ButtonStyle.Success)
+            .setDisabled(disabled),
+          new ButtonBuilder()
+            .setCustomId("c4_decline")
+            .setLabel("❌ Refuser")
+            .setStyle(ButtonStyle.Danger)
+            .setDisabled(disabled),
+        ),
+      );
+  }
+
   async start(): Promise<void> {
     if (!this.interaction.isRepliable()) return;
 
+    if (this.players[0].id === this.players[1].id) {
+      await this.interaction.reply({
+        embeds: [{ description: "Vous ne pouvez pas jouer contre vous même", color: Colors.Red }],
+        flags: MessageFlags.Ephemeral,
+      });
+      return;
+    }
+
+    const bot = this.players.find(p => p.bot);
+    if (bot) {
+      await this.interaction.reply({
+        embeds: [{ description: "Vous ne pouvez pas jouer contre un bot", color: Colors.Red }],
+        flags: MessageFlags.Ephemeral,
+      });
+      return;
+    }
+
+    const challenged = this.players[1];
+
     const response = await this.interaction.reply({
-      components: [this.buildContainer(`Tour de 🔴 ${this.players[0]}`, COLOR_PLAY)],
+      components: [this.buildInviteContainer(
+        `${challenged}, acceptes-tu le défi ?`,
+        COLOR_PLAY,
+      )],
       flags: MessageFlags.IsComponentsV2,
       withResponse: true,
     });
 
-    this.message = response.resource!.message!;
+    const inviteMessage = response.resource!.message!;
+
+    const collector = inviteMessage.createMessageComponentCollector({
+      componentType: ComponentType.Button,
+      time: INVITE_TIME,
+      max: 1,
+      filter: (btn) => {
+        if (btn.user.id !== challenged.id) {
+          btn.reply({
+            embeds: [{ description: "❌ Ce défi ne te concerne pas.", color: Colors.Red }],
+            flags: MessageFlags.Ephemeral,
+          });
+          return false;
+        }
+        return true;
+      },
+    });
+
+    collector.on("collect", async (btn: ButtonInteraction) => {
+      if (btn.customId === "c4_decline") {
+        await btn.update({
+          components: [this.buildInviteContainer(
+            `**${challenged.username}** a refusé le défi.`,
+            Colors.Red,
+            true,
+          )],
+        });
+        return;
+      }
+
+      await btn.update({
+        components: [this.buildInviteContainer("⏳ Lancement de la partie...", COLOR_PLAY, true)],
+      });
+
+      await this.launch(inviteMessage);
+    });
+
+    collector.on("end", (collected, reason) => {
+      if (reason === "time") {
+        inviteMessage.edit({
+          components: [this.buildInviteContainer(
+            `⏱️ **${challenged.username}** n'a pas répondu au défi.`,
+            COLOR_DRAW,
+            true,
+          )],
+        }).catch(() => {});
+      }
+    });
+  }
+
+  private async launch(inviteMessage: Message): Promise<void> {
+    await inviteMessage.edit({
+      components: [this.buildContainer(`Tour de 🔴 ${this.players[0]}`, COLOR_PLAY)],
+    });
+
+    this.message = inviteMessage;
 
     const collector = this.message.createMessageComponentCollector({
       componentType: ComponentType.Button,
@@ -193,19 +301,21 @@ export default class Connect4 {
     if (!(await this.drop(col)))
       return void button.reply({ embeds:[{description:"❌ Cette colonne est pleine.",color:Colors.Red}] , flags: MessageFlags.Ephemeral });
 
-    if (this.checkWin())
+    if (this.checkWin()){    
+      this.gameOver= true;
       return void button.update({
         components: [this.buildContainer(
           `🏆 ${EMOJIS[this.currentPlayer + 1 as 1 | 2]} **${player.username}** a gagné !`,
           COLOR_WIN,
           true,
         )],
-      });
+      })};
 
-    if (this.isDraw())
+    if (this.isDraw()){
+      this.gameOver= true;
       return void button.update({
         components: [this.buildContainer("🤝 **Match nul !**", COLOR_DRAW, true)],
-      });
+      })};
 
     this.currentPlayer = this.currentPlayer === 0 ? 1 : 0;
     const next = this.players[this.currentPlayer]!;
@@ -217,7 +327,7 @@ export default class Connect4 {
   }
 
   private async handleEnd(): Promise<void> {
-    if (!this.message) return;
+    if (!this.message||this.gameOver) return;
     await this.message.edit({
       components: [this.buildContainer("⏱️ Temps écoulé.", COLOR_DRAW, true)],
     }).catch(() => {});

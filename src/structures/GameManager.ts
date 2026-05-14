@@ -14,7 +14,7 @@ export class GameManager {
     async createGame(gameName: GameNameType, interaction: Interaction, options: Connect4Options) {
         switch(gameName){
             case GameNameType.Connect4: {
-                const connect4 = new Connect4(this.client, interaction, options);
+                const connect4 = new Connect4(interaction, options);
                 await connect4.start();
                 return;
             };
