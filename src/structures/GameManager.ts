@@ -48,7 +48,7 @@ export class GameManager {
         if (!interaction.isRepliable()) throw new Error("Interaction is not repliable.");
         if (!interaction.deferred && !interaction.replied) await interaction.deferReply();
 
-        const { player1, player2 } = options as Connect4Options | RPSOptions | TicTacToeOptions;
+        const { players } = options;
         // if (!(await this.validatePlayers(interaction, player1, player2))) return;
 
         switch (gameName) {
@@ -57,27 +57,27 @@ export class GameManager {
                 const game = new Connect4(interaction, opts);
                 await new MenuWaitPlayer(this.client, interaction, {
                     title: opts.lang?.inviteTitle ?? "Défi Puissance 4",
-                }).start(game, player1, player2);
+                }).start(game,players);
                 return;
             }
 
             case GameNameType.RPS: {
                 const opts = options as RPSOptions;
-                if (player2.bot) {
+                if (players[1].bot) {
                     await new RPS(interaction, opts).launch(null);
                 } else {
                     const game = new RPS(interaction, opts);
                     await new MenuWaitPlayer(this.client, interaction, {
                         title: opts.lang?.inviteTitle ?? "Défi Pierre Feuille Ciseaux",
-                    }).start(game, player1, player2);
+                    }).start(game,players);
                 }
                 return;
             }
 
             case GameNameType.TicTacToe: {
                 const opts = options as TicTacToeOptions;
-                if (player2.bot) {
-                    const diff = await new MenuSelectDifficulty(interaction).waitForAnswer(player1);
+                if (players[1].bot) {
+                    const diff = await new MenuSelectDifficulty(interaction).waitForAnswer(players);
                     if (!diff) return;
                     await new TicTacToe(interaction, {
                         ...opts,
@@ -87,7 +87,7 @@ export class GameManager {
                     const game = new TicTacToe(interaction, opts);
                     await new MenuWaitPlayer(this.client, interaction, {
                         title: opts.theme?.inviteTitle ?? "Défi Morpion",
-                    }).start(game, player1, player2);
+                    }).start(game, players);
                 }
                 return;
             }

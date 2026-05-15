@@ -42,8 +42,8 @@ export class MenuWaitPlayer {
      * @param challenger Joueur qui envoie le défi.
      * @param challenged Joueur qui reçoit le défi.
      */
-    async start(game: IGame, challenger: User, challenged: User): Promise<void> {
-        const { result, message } = await this.waitForAnswer(challenger, challenged);
+    async start(game: IGame, players:[User,User]): Promise<void> {
+        const { result, message } = await this.waitForAnswer(players[0], players[1]);
         if (result !== "accepted" || !message) return;
         await game.launch(message);
     }
@@ -205,7 +205,7 @@ export class MenuSelectDifficulty {
      * @param challenger Le joueur qui doit choisir la difficulté.
      * @returns La difficulté choisie avec le message à passer à `launch()`, ou `null` si timeout.
      */
-    async waitForAnswer(challenger: User): Promise<{ difficulty: BotDifficulty; message: Message } | null> {
+    async waitForAnswer(players: [User,User]): Promise<{ difficulty: BotDifficulty; message: Message } | null> {
         const response = await this.interaction.followUp({
             components: [this.buildContainer()],
             flags: MessageFlags.IsComponentsV2,
@@ -217,7 +217,7 @@ export class MenuSelectDifficulty {
                 componentType: ComponentType.Button,
                 time: 30_000,
                 filter: b => {
-                    if (b.user.id !== challenger.id) {
+                    if (b.user.id !== players[1].id) {
                         b.reply({
                             content: "❌ Ce choix ne te concerne pas.",
                             flags: MessageFlags.Ephemeral,

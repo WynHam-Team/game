@@ -53,7 +53,7 @@ export default class Connect4 implements IGame {
 
     constructor(interaction: RepliableInteraction, options: Connect4Options) {
         this.interaction = interaction;
-        this.players = [options.player1, options.player2];
+        this.players = options.players;
         this.currentPlayer = Math.random() < 0.5 ? 0 : 1;
         this.turnTimeout = (options.turnTimeout ?? 30) * 1000;
 

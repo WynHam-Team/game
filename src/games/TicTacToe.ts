@@ -46,7 +46,7 @@ export default class TicTacToe implements IGame {
 
     constructor(interaction: RepliableInteraction, options: TicTacToeOptions) {
         this.interaction = interaction;
-        this.players = [options.player1, options.player2];
+        this.players = options.players;
         this.currentPlayer = Math.random() < 0.5 ? 0 : 1;
         this.difficulty = options.difficulty ?? BotDifficulty.Hard;
         const t = options.theme;

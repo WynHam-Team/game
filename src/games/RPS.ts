@@ -46,7 +46,7 @@ export default class RPS implements IGame {
 
     constructor(interaction: RepliableInteraction, options: RPSOptions) {
         this.interaction = interaction;
-        this.players = [options.player1, options.player2];
+        this.players = options.players;
 
         const lang = options.lang ?? {};
         const theme = options.theme ?? {};

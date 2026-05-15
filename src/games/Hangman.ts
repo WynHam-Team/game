@@ -36,7 +36,7 @@ export default class Hangman implements IGame {
 
     constructor(interaction: RepliableInteraction, options: HangmanOptions) {
         this.interaction = interaction;
-        this.players = options.player;
+        this.players = options.players;
         const lang = options.lang ?? {};
         const theme = options.theme ?? {};
 

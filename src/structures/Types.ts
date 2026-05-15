@@ -42,8 +42,7 @@ export interface Connect4Theme {
 }
 
 export interface Connect4Options {
-    player1: User;
-    player2: User;
+    players: [User, User];
     theme?: Connect4Theme;
     /** Durée max par tour en secondes. Défaut : `30`. */
     turnTimeout?: number;
@@ -67,8 +66,7 @@ export interface RPSTheme {
 }
 
 export interface RPSOptions {
-    player1: User;
-    player2: User;
+    players: [User, User];
     theme?: RPSTheme;
     lang?: {
         title?: string;
@@ -92,8 +90,7 @@ export interface TicTacToeTheme {
 }
 
 export interface TicTacToeOptions {
-    player1: User;
-    player2: User;
+    players: [User, User];
     theme?: TicTacToeTheme;
     difficulty?: BotDifficulty;
 }
@@ -107,7 +104,7 @@ export interface HangmanTheme {
 }
 
 export interface HangmanOptions {
-    player: [User, User];
+    players: [User, User];
     turnTimeout?: number;
     theme?: HangmanTheme;
     lang?: {
