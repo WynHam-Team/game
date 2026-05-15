@@ -18,16 +18,11 @@ import {
     User,
 } from "discord.js";
 
-// Les 8 combinaisons gagnantes (indices dans le tableau 3×3 plat)
+// The 8 winning combinations (indices in the flat 3×3 array)
 const WIN_LINES = [
-    [0, 1, 2],
-    [3, 4, 5],
-    [6, 7, 8], // lignes
-    [0, 3, 6],
-    [1, 4, 7],
-    [2, 5, 8], // colonnes
-    [0, 4, 8],
-    [2, 4, 6], // diagonales
+    [0, 1, 2], [3, 4, 5], [6, 7, 8], // rows
+    [0, 3, 6], [1, 4, 7], [2, 5, 8], // columns
+    [0, 4, 8], [2, 4, 6],             // diagonals
 ] as const;
 
 export default class TicTacToe implements IGame {
@@ -38,7 +33,7 @@ export default class TicTacToe implements IGame {
     private readonly title: string;
     private readonly difficulty: BotDifficulty;
 
-    private readonly board = new Int8Array(9); // 0=vide, 1=J1, 2=J2
+    private readonly board = new Int8Array(9); // 0=empty, 1=P1, 2=P2
     private currentPlayer: 0 | 1;
     private winLine: readonly [number, number, number] | null = null;
     private message: Message | null = null;
@@ -60,10 +55,8 @@ export default class TicTacToe implements IGame {
             p2: t?.emojis?.player2 ?? "⭕",
             empty: t?.emojis?.empty ?? "⬜",
         };
-        this.title = t?.title ?? "Morpion";
+        this.title = t?.title ?? "Tic-Tac-Toe";
     }
-
-    // ─── Helpers plateau ─────────────────────────────────────────────────────
 
     private checkWin(): boolean {
         for (const line of WIN_LINES) {
@@ -80,8 +73,6 @@ export default class TicTacToe implements IGame {
         return this.board.every(c => c !== 0);
     }
 
-    // ─── UI ──────────────────────────────────────────────────────────────────
-
     private createButtons(disabled = false): ActionRowBuilder<ButtonBuilder>[] {
         const rows: ActionRowBuilder<ButtonBuilder>[] = [];
         for (let r = 0; r < 3; r++) {
@@ -92,7 +83,6 @@ export default class TicTacToe implements IGame {
                 const win = this.winLine?.includes(i as never) ?? false;
 
                 const emoji = win || cell === 1 ? this.emojis.p1 : cell === 2 ? this.emojis.p2 : this.emojis.empty;
-
                 const style = win
                     ? ButtonStyle.Success
                     : cell === 1
@@ -106,7 +96,7 @@ export default class TicTacToe implements IGame {
                         .setCustomId(`ttt_${i}`)
                         .setEmoji(emoji)
                         .setStyle(style)
-                        .setDisabled(disabled || cell !== 0)
+                        .setDisabled(disabled || cell !== 0),
                 );
             }
             rows.push(row);
@@ -121,20 +111,18 @@ export default class TicTacToe implements IGame {
             .addTextDisplayComponents(new TextDisplayBuilder().setContent(`## ${this.title}`))
             .addTextDisplayComponents(
                 new TextDisplayBuilder().setContent(
-                    `${this.emojis.p1} **${p1!.username}**  vs  ${this.emojis.p2} **${p2!.username}**`
-                )
+                    `${this.emojis.p1} **${p1!.username}**  vs  ${this.emojis.p2} **${p2!.username}**`,
+                ),
             )
             .addSeparatorComponents(new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small))
             .addTextDisplayComponents(new TextDisplayBuilder().setContent(status))
             .addActionRowComponents(...this.createButtons(disabled));
     }
 
-    // ─── Cycle de vie ────────────────────────────────────────────────────────
-
     async launch(inviteMessage: Message | null): Promise<void> {
         const first = this.players[this.currentPlayer]!;
         const emoji = this.currentPlayer === 0 ? this.emojis.p1 : this.emojis.p2;
-        const status = `Tour de ${emoji} **${first.username}**`;
+        const status = `${emoji} **${first.username}**'s turn`;
 
         if (inviteMessage) {
             await inviteMessage.edit({
@@ -156,12 +144,7 @@ export default class TicTacToe implements IGame {
             filter: btn => {
                 if (this.players.some(p => p.id === btn.user.id)) return true;
                 btn.reply({
-                    embeds: [
-                        {
-                            description: "❌ Tu ne participes pas à cette partie.",
-                            color: Colors.Red,
-                        },
-                    ],
+                    embeds: [{ description: "❌ You are not part of this game.", color: Colors.Red }],
                     flags: MessageFlags.Ephemeral,
                 });
                 return false;
@@ -179,7 +162,7 @@ export default class TicTacToe implements IGame {
 
         if (btn.user.id !== player.id) {
             return void btn.reply({
-                embeds: [{ description: "❌ Ce n'est pas ton tour.", color: Colors.Red }],
+                embeds: [{ description: "❌ It's not your turn.", color: Colors.Red }],
                 flags: MessageFlags.Ephemeral,
             });
         }
@@ -187,7 +170,7 @@ export default class TicTacToe implements IGame {
         const cell = Number(btn.customId.replace("ttt_", ""));
         if (this.board[cell] !== 0) {
             return void btn.reply({
-                embeds: [{ description: "❌ Cette case est déjà prise.", color: Colors.Red }],
+                embeds: [{ description: "❌ This cell is already taken.", color: Colors.Red }],
                 flags: MessageFlags.Ephemeral,
             });
         }
@@ -198,16 +181,14 @@ export default class TicTacToe implements IGame {
             this.gameOver = true;
             const emoji = this.currentPlayer === 0 ? this.emojis.p1 : this.emojis.p2;
             return void btn.update({
-                components: [
-                    this.buildContainer(`🏆 ${emoji} **${player.username}** a gagné !`, this.colors.win, true),
-                ],
+                components: [this.buildContainer(`🏆 ${emoji} **${player.username}** won!`, this.colors.win, true)],
             });
         }
 
         if (this.isDraw()) {
             this.gameOver = true;
             return void btn.update({
-                components: [this.buildContainer("🤝 **Match nul !**", this.colors.draw, true)],
+                components: [this.buildContainer("🤝 **Draw!**", this.colors.draw, true)],
             });
         }
 
@@ -216,7 +197,7 @@ export default class TicTacToe implements IGame {
         const emoji = this.currentPlayer === 0 ? this.emojis.p1 : this.emojis.p2;
 
         await btn.update({
-            components: [this.buildContainer(`Tour de ${emoji} **${next.username}**`, this.colors.play)],
+            components: [this.buildContainer(`${emoji} **${next.username}**'s turn`, this.colors.play)],
         });
 
         if (next.bot) setTimeout(() => this.playBotMove().catch(() => {}), 800);
@@ -224,14 +205,10 @@ export default class TicTacToe implements IGame {
 
     private async handleEnd(): Promise<void> {
         if (!this.message || this.gameOver) return;
-        await this.message
-            .edit({
-                components: [this.buildContainer("⏱️ Temps écoulé.", this.colors.draw, true)],
-            })
-            .catch(() => {});
+        await this.message.edit({
+            components: [this.buildContainer("⏱️ Time's up.", this.colors.draw, true)],
+        }).catch(() => {});
     }
-
-    // ─── Bot ─────────────────────────────────────────────────────────────────
 
     private async playBotMove(): Promise<void> {
         const cell = this.getBotCell();
@@ -242,9 +219,7 @@ export default class TicTacToe implements IGame {
             this.gameOver = true;
             const emoji = this.currentPlayer === 0 ? this.emojis.p1 : this.emojis.p2;
             await this.message!.edit({
-                components: [
-                    this.buildContainer(`🏆 ${emoji} **${player.username}** a gagné !`, this.colors.win, true),
-                ],
+                components: [this.buildContainer(`🏆 ${emoji} **${player.username}** won!`, this.colors.win, true)],
                 flags: MessageFlags.IsComponentsV2,
             });
             return;
@@ -253,7 +228,7 @@ export default class TicTacToe implements IGame {
         if (this.isDraw()) {
             this.gameOver = true;
             await this.message!.edit({
-                components: [this.buildContainer("🤝 **Match nul !**", this.colors.draw, true)],
+                components: [this.buildContainer("🤝 **Draw!**", this.colors.draw, true)],
                 flags: MessageFlags.IsComponentsV2,
             });
             return;
@@ -264,7 +239,7 @@ export default class TicTacToe implements IGame {
         const emoji = this.currentPlayer === 0 ? this.emojis.p1 : this.emojis.p2;
 
         await this.message!.edit({
-            components: [this.buildContainer(`Tour de ${emoji} **${next.username}**`, this.colors.play)],
+            components: [this.buildContainer(`${emoji} **${next.username}**'s turn`, this.colors.play)],
             flags: MessageFlags.IsComponentsV2,
         });
     }
@@ -274,19 +249,15 @@ export default class TicTacToe implements IGame {
             const empty = Array.from({ length: 9 }, (_, i) => i).filter(i => this.board[i] === 0);
             return empty[Math.floor(Math.random() * empty.length)]!;
         }
-        // Minimax parfait — la grille 3×3 est triviale (< 9! nœuds)
+        // Perfect minimax — the 3×3 grid is trivial (< 9! nodes)
         const botPiece = (this.currentPlayer + 1) as 1 | 2;
-        let bestScore = -Infinity,
-            bestCell = -1;
+        let bestScore = -Infinity, bestCell = -1;
         for (let i = 0; i < 9; i++) {
             if (this.board[i] !== 0) continue;
             this.board[i] = botPiece;
             const s = this.minimax(false, botPiece, 9);
             this.board[i] = 0;
-            if (s > bestScore) {
-                bestScore = s;
-                bestCell = i;
-            }
+            if (s > bestScore) { bestScore = s; bestCell = i; }
         }
         return bestCell;
     }
@@ -310,7 +281,7 @@ export default class TicTacToe implements IGame {
         return best;
     }
 
-    /** Retourne la pièce gagnante (1 ou 2) ou null. Ne modifie pas winLine. */
+    /** Returns the winning piece (1 or 2) or null. Does not modify winLine. */
     private getWinner(): 1 | 2 | null {
         for (const [a, b, c] of WIN_LINES) {
             if (this.board[a] !== 0 && this.board[a] === this.board[b] && this.board[b] === this.board[c]) {

@@ -24,9 +24,9 @@ const BEATS: Record<Choice, Choice> = {
 };
 
 const LABELS: Record<Choice, string> = {
-    rock: "Pierre",
-    paper: "Feuille",
-    scissors: "Ciseaux",
+    rock: "Rock",
+    paper: "Paper",
+    scissors: "Scissors",
 };
 
 const CHOICES: Choice[] = ["rock", "paper", "scissors"];
@@ -61,12 +61,12 @@ export default class RPS implements IGame {
             paper: theme.emojis?.paper ?? "🤚",
             scissors: theme.emojis?.scissors ?? "✌️",
         };
-        this.title = lang.title ?? "Pierre Feuille Ciseaux";
+        this.title = lang.title ?? "Rock Paper Scissors";
     }
 
     async launch(inviteMessage: Message | null): Promise<void> {
         const [p1, p2] = this.players;
-        const status = `**${p1!.username}** vs **${p2!.username}** — À vos marques !`;
+        const status = `**${p1!.username}** vs **${p2!.username}** — Ready!`;
 
         if (inviteMessage) {
             await inviteMessage.edit({
@@ -88,7 +88,7 @@ export default class RPS implements IGame {
             filter: btn => {
                 if (this.players.some(p => p.id === btn.user.id)) return true;
                 btn.reply({
-                    embeds: [{ description: "❌ Tu ne participes pas à cette partie.", color: Colors.Red }],
+                    embeds: [{ description: "❌ You are not part of this game.", color: Colors.Red }],
                     flags: MessageFlags.Ephemeral,
                 });
                 return false;
@@ -106,7 +106,7 @@ export default class RPS implements IGame {
 
         if (this.choices[idx] !== null) {
             return void btn.reply({
-                embeds: [{ description: "❌ Tu as déjà fait ton choix !", color: Colors.Red }],
+                embeds: [{ description: "❌ You already made your choice!", color: Colors.Red }],
                 flags: MessageFlags.Ephemeral,
             });
         }
@@ -115,12 +115,10 @@ export default class RPS implements IGame {
         this.choices[idx] = choice;
 
         await btn.reply({
-            embeds: [
-                {
-                    description: `✅ Tu as choisi **${this.emojis[choice]} ${LABELS[choice]}** — en attente de l'adversaire…`,
-                    color: this.colors.play,
-                },
-            ],
+            embeds: [{
+                description: `✅ You chose **${this.emojis[choice]} ${LABELS[choice]}** — waiting for your opponent…`,
+                color: this.colors.play,
+            }],
             flags: MessageFlags.Ephemeral,
         });
 
@@ -133,12 +131,10 @@ export default class RPS implements IGame {
             await this.resolve();
         } else {
             await this.message!.edit({
-                components: [
-                    this.buildContainer(
-                        `✅ **${this.players[idx]!.username}** a fait son choix — en attente de l'autre joueur…`,
-                        this.colors.play
-                    ),
-                ],
+                components: [this.buildContainer(
+                    `✅ **${this.players[idx]!.username}** made their choice — waiting for the other player…`,
+                    this.colors.play,
+                )],
                 flags: MessageFlags.IsComponentsV2,
             });
         }
@@ -155,13 +151,13 @@ export default class RPS implements IGame {
         let color: number;
 
         if (c1 === c2) {
-            status = `🤝 **Égalité !**\n\n${reveal}`;
+            status = `🤝 **Tie!**\n\n${reveal}`;
             color = this.colors.draw;
         } else if (BEATS[c1] === c2) {
-            status = `🏆 **${p1!.username}** gagne !\n\n${reveal}`;
+            status = `🏆 **${p1!.username}** wins!\n\n${reveal}`;
             color = this.colors.win;
         } else {
-            status = `🏆 **${p2!.username}** gagne !\n\n${reveal}`;
+            status = `🏆 **${p2!.username}** wins!\n\n${reveal}`;
             color = this.colors.win;
         }
 
@@ -180,22 +176,20 @@ export default class RPS implements IGame {
         let color: number;
 
         if (c1 && !c2) {
-            status = `⏱️ **${this.players[0]!.username}** gagne par forfait — l'adversaire n'a pas répondu.`;
+            status = `⏱️ **${this.players[0]!.username}** wins by default — opponent did not respond.`;
             color = this.colors.win;
         } else if (!c1 && c2) {
-            status = `⏱️ **${this.players[1]!.username}** gagne par forfait — l'adversaire n'a pas répondu.`;
+            status = `⏱️ **${this.players[1]!.username}** wins by default — opponent did not respond.`;
             color = this.colors.win;
         } else {
-            status = "⏱️ Temps écoulé — aucun joueur n'a répondu.";
+            status = "⏱️ Time's up — no one responded.";
             color = this.colors.draw;
         }
 
-        await this.message
-            .edit({
-                components: [this.buildContainer(status, color, true)],
-                flags: MessageFlags.IsComponentsV2,
-            })
-            .catch(() => {});
+        await this.message.edit({
+            components: [this.buildContainer(status, color, true)],
+            flags: MessageFlags.IsComponentsV2,
+        }).catch(() => {});
     }
 
     private buildContainer(status: string, color: number, disabled = false): ContainerBuilder {
@@ -207,16 +201,14 @@ export default class RPS implements IGame {
                     .setLabel(LABELS[c])
                     .setEmoji(this.emojis[c])
                     .setStyle(ButtonStyle.Secondary)
-                    .setDisabled(disabled)
-            )
+                    .setDisabled(disabled),
+            ),
         );
 
         return new ContainerBuilder()
             .setAccentColor(color)
             .addTextDisplayComponents(new TextDisplayBuilder().setContent(`## ${this.title}`))
-            .addTextDisplayComponents(
-                new TextDisplayBuilder().setContent(`**${p1!.username}**  vs  **${p2!.username}**`)
-            )
+            .addTextDisplayComponents(new TextDisplayBuilder().setContent(`**${p1!.username}**  vs  **${p2!.username}**`))
             .addSeparatorComponents(new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small))
             .addTextDisplayComponents(new TextDisplayBuilder().setContent(status))
             .addActionRowComponents(row);

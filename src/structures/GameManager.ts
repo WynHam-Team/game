@@ -4,37 +4,36 @@ import { Client, Colors, Interaction, MessageFlags, User } from "discord.js";
 import { GameNameType } from "./Types";
 import { Connect4, RPS, TicTacToe, Hangman } from "../games";
 import { MenuSelectDifficulty, MenuWaitPlayer } from "./Utils";
-
 import { LRUCache } from "lru-cache";
 
-const PlayersCache = new LRUCache<string, string>({
+const antispamCache = new LRUCache<string, string>({
     max: 1000,
-    ttl: 60 * 1000 * 15,
     ttlAutopurge: true,
 });
 
-/** Point d'entrée principal de la librairie. Gère la validation et le lancement des jeux. */
 export class GameManager {
-    /** Client Discord.js associé au manager. */
     readonly client: Client;
-    /** Cache des joueurs. */
     readonly options: GameManagerOptions;
 
     /**
-     * @param client Le client Discord.js de votre bot.
+     * @param client Your bot's Discord.js client.
+     * @param options Manager configuration options.
      */
-    constructor(client: Client, options: GameManagerOptions = {}) {
+    constructor(client: Client, options: GameManagerOptions) {
         this.client = client;
         this.options = {
-            antispam: options.antispam ?? true,
+            antiSpam: {
+                enable: options.antiSpam.enable ?? true,
+                cooldown: options.antiSpam.cooldown ?? 60_000,
+            },
         };
     }
 
     /**
-     * Valide les joueurs, affiche l'invitation et lance la partie.
-     * @param gameName Le jeu à lancer (voir `GameNameType`).
-     * @param interaction L'interaction slash command qui déclenche la partie.
-     * @param options Les joueurs et la personnalisation visuelle.
+     * Validates the players, shows the invite and launches the game.
+     * @param gameName The game to launch (see `GameNameType`).
+     * @param interaction The slash command interaction that triggers the game.
+     * @param options Players and visual customization.
      */
     createGame(gameName: GameNameType.Connect4, interaction: Interaction, options: Connect4Options): Promise<void>;
     createGame(gameName: GameNameType.RPS, interaction: Interaction, options: RPSOptions): Promise<void>;
@@ -43,21 +42,33 @@ export class GameManager {
     async createGame(
         gameName: GameNameType,
         interaction: Interaction,
-        options: Connect4Options | RPSOptions | TicTacToeOptions | HangmanOptions
+        options: Connect4Options | RPSOptions | TicTacToeOptions | HangmanOptions,
     ): Promise<void> {
         if (!interaction.isRepliable()) throw new Error("Interaction is not repliable.");
         if (!interaction.deferred && !interaction.replied) await interaction.deferReply();
 
         const { players } = options;
-        // if (!(await this.validatePlayers(interaction, player1, player2))) return;
+
+        if (this.options.antiSpam?.enable) {
+            const cacheKey = `${players[0].id}-${players[1].id}`;
+            const cachedGame = antispamCache.get(cacheKey);
+            if (cachedGame) {
+                await interaction.followUp({
+                    embeds: [{ description: `> ❌ You are already playing against this user.`, color: Colors.Red }],
+                    flags: MessageFlags.Ephemeral,
+                });
+                return;
+            }
+            antispamCache.set(cacheKey, interaction.id, { ttl: this.options.antiSpam.cooldown });
+        }
 
         switch (gameName) {
             case GameNameType.Connect4: {
                 const opts = options as Connect4Options;
                 const game = new Connect4(interaction, opts);
                 await new MenuWaitPlayer(this.client, interaction, {
-                    title: opts.lang?.inviteTitle ?? "Défi Puissance 4",
-                }).start(game,players);
+                    title: opts.lang?.inviteTitle ?? "Connect Four Challenge",
+                }).start(game, players);
                 return;
             }
 
@@ -68,8 +79,8 @@ export class GameManager {
                 } else {
                     const game = new RPS(interaction, opts);
                     await new MenuWaitPlayer(this.client, interaction, {
-                        title: opts.lang?.inviteTitle ?? "Défi Pierre Feuille Ciseaux",
-                    }).start(game,players);
+                        title: opts.lang?.inviteTitle ?? "Rock Paper Scissors Challenge",
+                    }).start(game, players);
                 }
                 return;
             }
@@ -79,22 +90,19 @@ export class GameManager {
                 if (players[1].bot) {
                     const diff = await new MenuSelectDifficulty(interaction).waitForAnswer(players);
                     if (!diff) return;
-                    await new TicTacToe(interaction, {
-                        ...opts,
-                        difficulty: diff.difficulty,
-                    }).launch(diff.message);
+                    await new TicTacToe(interaction, { ...opts, difficulty: diff.difficulty }).launch(diff.message);
                 } else {
                     const game = new TicTacToe(interaction, opts);
                     await new MenuWaitPlayer(this.client, interaction, {
-                        title: opts.theme?.inviteTitle ?? "Défi Morpion",
+                        title: opts.theme?.inviteTitle ?? "Tic-Tac-Toe Challenge",
                     }).start(game, players);
                 }
                 return;
             }
+
             case GameNameType.Hangman: {
                 const opts = options as HangmanOptions;
-                const game = new Hangman(interaction, opts);
-                await game.launch();
+                await new Hangman(interaction, opts).launch();
                 return;
             }
 
@@ -103,48 +111,26 @@ export class GameManager {
         }
     }
 
-    /** Vérifie que les joueurs sont valides (pas le même utilisateur, pas un bot comme challenger). */
+    /** Checks that players are valid (not the same user, not a bot as challenger). */
     private async validatePlayers(interaction: Interaction, player1: User, player2: User): Promise<boolean> {
-        if (interaction.isRepliable()) {
-            if ((player1 instanceof User) && (player2 instanceof User)) {
-                await interaction.followUp({
-                    embeds: [
-                        {
-                            description: "> `❌` Les joueurs doivent être des utilisateurs valides.",
-                            color: Colors.Red,
-                        },
-                    ],
-                    flags: MessageFlags.Ephemeral,
-                });
-                return false;
-            }
+        if (!interaction.isRepliable()) return false;
 
-            if (player1.id === player2.id) {
-                await interaction.followUp({
-                    embeds: [
-                        {
-                            description: "> `❌` Vous ne pouvez pas jouer contre vous même.",
-                            color: Colors.Red,
-                        },
-                    ],
-                    flags: MessageFlags.Ephemeral,
-                });
-                return false;
-            }
-
-            if (player1.bot || player2.bot) {
-                await interaction.followUp({
-                    embeds: [
-                        {
-                            description: "> `❌` Vous ne pouvez pas jouer contre un bot.",
-                            color: Colors.Red,
-                        },
-                    ],
-                    flags: MessageFlags.Ephemeral,
-                });
-                return false;
-            }
+        if (player1.id === player2.id) {
+            await interaction.followUp({
+                embeds: [{ description: "> `❌` You cannot play against yourself.", color: Colors.Red }],
+                flags: MessageFlags.Ephemeral,
+            });
+            return false;
         }
+
+        if (player1.bot) {
+            await interaction.followUp({
+                embeds: [{ description: "> `❌` You cannot play as a bot.", color: Colors.Red }],
+                flags: MessageFlags.Ephemeral,
+            });
+            return false;
+        }
+
         return true;
     }
 }

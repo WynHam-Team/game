@@ -1,7 +1,6 @@
 export const LETTERS_AM = "ABCDEFGHIJKLM";
 export const LETTERS_NZ = "NOPQRSTUVWXYZ";
 
-// Représentation visuelle du pendu (7 étapes)
 export const HANGMAN_STAGES = [
     "```\n  +---+\n  |   |\n      |\n      |\n      |\n      |\n=========```",
     "```\n  +---+\n  |   |\n  O   |\n      |\n      |\n      |\n=========```",

@@ -1,7 +1,11 @@
 import { Message, User } from "discord.js";
 
 export interface GameManagerOptions {
-    antispam?: boolean;
+    /** Enable antispam — prevents the same user from starting two games within 15 minutes. Default: `true`. */
+    antiSpam: {
+        enable:boolean;
+        cooldown:number;
+    };
 }
 
 export enum GameNameType {
@@ -28,39 +32,55 @@ export type Choice = "rock" | "paper" | "scissors";
 
 export interface Connect4Theme {
     colors?: {
+        /** Color during the game. Default: `0x5865f2` */
         play?: number;
+        /** Color when a player wins. Default: `0xffd700` */
         win?: number;
+        /** Color on draw or timeout. Default: `0x808080` */
         draw?: number;
     };
     emojis?: {
+        /** Player 1 pieces. Default: `🔴` */
         player1?: string;
+        /** Player 2 pieces. Default: `🟡` */
         player2?: string;
+        /** Empty cells. Default: `⬛` */
         empty?: string;
+        /** Winning combination pieces. Default: `⚪` */
         win?: string;
     };
+    /** Column input mode. `"buttons"` (default) or `"select"` dropdown. */
     inputType?: "buttons" | "select";
 }
 
 export interface Connect4Options {
     players: [User, User];
     theme?: Connect4Theme;
-    /** Durée max par tour en secondes. Défaut : `30`. */
+    /** Max turn duration in seconds. Default: `30`. */
     turnTimeout?: number;
     lang?: {
+        /** Title displayed on the game board. Default: `"Connect Four"` */
         title?: string;
+        /** Title displayed in the invite message. Default: `"Connect Four Challenge"` */
         inviteTitle?: string;
-    }
+    };
 }
 
 export interface RPSTheme {
     colors?: {
+        /** Color during the game. Default: `0x5865f2` */
         play?: number;
+        /** Color when a player wins. Default: `0xffd700` */
         win?: number;
+        /** Color on tie or timeout. Default: `0x808080` */
         draw?: number;
     };
     emojis?: {
+        /** Default: `✊` */
         rock?: string;
+        /** Default: `🤚` */
         paper?: string;
+        /** Default: `✌️` */
         scissors?: string;
     };
 }
@@ -69,38 +89,56 @@ export interface RPSOptions {
     players: [User, User];
     theme?: RPSTheme;
     lang?: {
+        /** Title displayed on the game board. Default: `"Rock Paper Scissors"` */
         title?: string;
+        /** Title displayed in the invite message. Default: `"Rock Paper Scissors Challenge"` */
         inviteTitle?: string;
-    }
+    };
 }
 
 export interface TicTacToeTheme {
     colors?: {
+        /** Color during the game. Default: `0x5865f2` */
         play?: number;
+        /** Color when a player wins. Default: `0xffd700` */
         win?: number;
+        /** Color on draw or timeout. Default: `0x808080` */
         draw?: number;
     };
     emojis?: {
+        /** Player 1 pieces. Default: `❌` */
         player1?: string;
+        /** Player 2 pieces. Default: `⭕` */
         player2?: string;
+        /** Empty cells. Default: `⬜` */
         empty?: string;
     };
+    /** Title displayed on the game board. Default: `"Tic-Tac-Toe"` */
     title?: string;
+    /** Title displayed in the invite message. Default: `"Tic-Tac-Toe Challenge"` */
     inviteTitle?: string;
 }
 
 export interface TicTacToeOptions {
     players: [User, User];
     theme?: TicTacToeTheme;
+    /** Bot difficulty — only used if player 2 is a bot. Default: `Hard`. */
     difficulty?: BotDifficulty;
 }
 
 export interface HangmanTheme {
     colors?: {
+        /** Color during the game. Default: `0x5865f2` */
         play?: number;
+        /** Color on win. Default: `0xffd700` */
         win?: number;
+        /** Color on loss or timeout. Default: `0x808080` */
         lose?: number;
-    };
+    },
+    opt?:{
+        life?:number;
+        
+    }
 }
 
 export interface HangmanOptions {
@@ -108,7 +146,9 @@ export interface HangmanOptions {
     turnTimeout?: number;
     theme?: HangmanTheme;
     lang?: {
+        /** Title displayed on the game board. Default: `"Hangman"` */
         title?: string;
+        /** Title displayed in the invite message. Default: `"Hangman Challenge"` */
         inviteTitle?: string;
-    }
+    };
 }

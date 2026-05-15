@@ -17,18 +17,16 @@ import {
     RepliableInteraction,
 } from "discord.js";
 
-/** Résultat d'une invitation envoyée par `MenuWaitPlayer`. */
-
-/** Menu d'invitation qui attend la réponse du joueur challengé avant de lancer la partie. */
+/** Invite menu that waits for the challenged player's answer before starting the game. */
 export class MenuWaitPlayer {
     private readonly client: Client;
     private readonly interaction: RepliableInteraction;
     private readonly data: { title: string };
 
     /**
-     * @param client Le client Discord.js.
-     * @param interaction L'interaction déjà différée (deferReply effectué).
-     * @param data Données d'affichage du menu.
+     * @param client The Discord.js client.
+     * @param interaction An already-deferred interaction (deferReply already called).
+     * @param data Display data for the menu.
      */
     constructor(client: Client, interaction: RepliableInteraction, data: { title: string }) {
         this.client = client;
@@ -37,32 +35,31 @@ export class MenuWaitPlayer {
     }
 
     /**
-     * Envoie l'invitation, attend la réponse et lance automatiquement le jeu si acceptée.
-     * @param game Instance du jeu à lancer (doit implémenter `IGame`).
-     * @param challenger Joueur qui envoie le défi.
-     * @param challenged Joueur qui reçoit le défi.
+     * Sends the invite, waits for a response and automatically launches the game if accepted.
+     * @param game Game instance to launch (must implement `IGame`).
+     * @param players Tuple of [challenger, challenged].
      */
-    async start(game: IGame, players:[User,User]): Promise<void> {
+    async start(game: IGame, players: [User, User]): Promise<void> {
         const { result, message } = await this.waitForAnswer(players[0], players[1]);
         if (result !== "accepted" || !message) return;
         await game.launch(message);
     }
 
     /**
-     * Envoie uniquement le message d'invitation et retourne le résultat sans lancer le jeu.
-     * Préférer `start()` pour un usage standard.
+     * Sends only the invite message and returns the result without launching the game.
+     * Prefer `start()` for standard use.
      */
     async waitForAnswer(
         challenger: User,
-        challenged: User
+        challenged: User,
     ): Promise<{ result: InviteResult; message: Message | null }> {
         const response = await this.interaction.followUp({
             components: [
                 this.buildInviteContainer(
                     challenger,
                     challenged,
-                    `<@${challenged.id}>, acceptes-tu le défi ?`,
-                    Colors.Green
+                    `<@${challenged.id}>, do you accept the challenge ?`,
+                    Colors.Green,
                 ),
             ],
             flags: MessageFlags.IsComponentsV2,
@@ -76,7 +73,7 @@ export class MenuWaitPlayer {
                 filter: b => {
                     if (b.user.id !== challenged.id) {
                         b.reply({
-                            content: "❌ Ce défi ne te concerne pas.",
+                            content: "❌ This challenge is not for you.",
                             flags: MessageFlags.Ephemeral,
                         });
                         return false;
@@ -93,9 +90,9 @@ export class MenuWaitPlayer {
                         this.buildInviteContainer(
                             challenger,
                             challenged,
-                            `⏱️ **${challenged.username}** n'a pas répondu au défi.`,
+                            `⏱️ **${challenged.username}** did not respond to the challenge.`,
                             Colors.Red,
-                            true
+                            true,
                         ),
                     ],
                 })
@@ -109,9 +106,9 @@ export class MenuWaitPlayer {
                     this.buildInviteContainer(
                         challenger,
                         challenged,
-                        `**${challenged.username}** a refusé le défi.`,
+                        `**${challenged.username}** declined the challenge.`,
                         Colors.Red,
-                        true
+                        true,
                     ),
                 ],
             });
@@ -120,7 +117,7 @@ export class MenuWaitPlayer {
 
         await btn.update({
             components: [
-                this.buildInviteContainer(challenger, challenged, "⏳ Lancement de la partie...", Colors.Blue, true),
+                this.buildInviteContainer(challenger, challenged, "⏳ Starting the game...", Colors.Blue, true),
             ],
         });
         return { result: "accepted", message: response };
@@ -131,30 +128,34 @@ export class MenuWaitPlayer {
         challenged: User,
         status: string,
         color: number,
-        disabled = false
+        disabled = false,
     ): ContainerBuilder {
         return new ContainerBuilder()
             .setAccentColor(color)
-            .addTextDisplayComponents(text => text.setContent(`## ⚔️ ${this.data.title}`))
-            .addTextDisplayComponents(text =>
-                text.setContent(`🔴 **${challenger.username}** défie 🟡 **${challenged.username}** !\n\n${status}`)
+            .addTextDisplayComponents(new TextDisplayBuilder().setContent(`## ⚔️ ${this.data.title}`))
+            .addTextDisplayComponents(
+                new TextDisplayBuilder().setContent(
+                    `🔴 **${challenger.username}** challenges 🟡 **${challenged.username}**!\n\n${status}`,
+                ),
             )
-            .addSeparatorComponents(separator => separator.setDivider(true).setSpacing(SeparatorSpacingSize.Small))
-            .addActionRowComponents(actionRow =>
-                actionRow.addComponents(
+            .addSeparatorComponents(
+                new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small),
+            )
+            .addActionRowComponents(
+                new ActionRowBuilder<ButtonBuilder>().addComponents(
                     new ButtonBuilder()
                         .setCustomId("c4_accept")
-                        .setLabel("Accepter")
+                        .setLabel("Accept")
                         .setEmoji("✅")
                         .setStyle(ButtonStyle.Success)
                         .setDisabled(disabled),
                     new ButtonBuilder()
                         .setCustomId("c4_decline")
-                        .setLabel("Refuser")
+                        .setLabel("Decline")
                         .setEmoji("❌")
                         .setStyle(ButtonStyle.Danger)
-                        .setDisabled(disabled)
-                )
+                        .setDisabled(disabled),
+                ),
             );
     }
 }
@@ -163,49 +164,25 @@ const COLOR_DEFAULT = 0x5865f2;
 const COLOR_TIMEOUT = 0x808080;
 
 const BUTTONS = [
-    {
-        id: "diff_easy",
-        label: "Facile",
-        emoji: "😴",
-        style: ButtonStyle.Success,
-        value: BotDifficulty.Easy,
-    },
-    {
-        id: "diff_normal",
-        label: "Normal",
-        emoji: "😐",
-        style: ButtonStyle.Primary,
-        value: BotDifficulty.Normal,
-    },
-    {
-        id: "diff_hard",
-        label: "Difficile",
-        emoji: "😤",
-        style: ButtonStyle.Secondary,
-        value: BotDifficulty.Hard,
-    },
-    {
-        id: "diff_impossible",
-        label: "Impossible",
-        emoji: "💀",
-        style: ButtonStyle.Danger,
-        value: BotDifficulty.Impossible,
-    },
+    { id: "diff_easy", label: "Easy", emoji: "😴", style: ButtonStyle.Success, value: BotDifficulty.Easy },
+    { id: "diff_normal", label: "Normal", emoji: "😐", style: ButtonStyle.Primary, value: BotDifficulty.Normal },
+    { id: "diff_hard", label: "Hard", emoji: "😤", style: ButtonStyle.Secondary, value: BotDifficulty.Hard },
+    { id: "diff_impossible", label: "Impossible", emoji: "💀", style: ButtonStyle.Danger, value: BotDifficulty.Impossible },
 ] as const;
 
-/** Menu de sélection de la difficulté du bot, affiché uniquement lors d'une partie contre un bot. */
+/** Difficulty selection menu, shown only when playing against a bot. */
 export class MenuSelectDifficulty {
     /**
-     * @param interaction L'interaction déjà différée (deferReply effectué).
+     * @param interaction An already-deferred interaction (deferReply already called).
      */
     constructor(private readonly interaction: RepliableInteraction) {}
 
     /**
-     * Affiche le menu de sélection et attend le choix du challenger.
-     * @param challenger Le joueur qui doit choisir la difficulté.
-     * @returns La difficulté choisie avec le message à passer à `launch()`, ou `null` si timeout.
+     * Displays the selection menu and waits for the challenger's choice.
+     * @param players Tuple of [challenger, opponent].
+     * @returns The chosen difficulty with the message to pass to `launch()`, or `null` on timeout.
      */
-    async waitForAnswer(players: [User,User]): Promise<{ difficulty: BotDifficulty; message: Message } | null> {
+    async waitForAnswer(players: [User, User]): Promise<{ difficulty: BotDifficulty; message: Message } | null> {
         const response = await this.interaction.followUp({
             components: [this.buildContainer()],
             flags: MessageFlags.IsComponentsV2,
@@ -217,9 +194,9 @@ export class MenuSelectDifficulty {
                 componentType: ComponentType.Button,
                 time: 30_000,
                 filter: b => {
-                    if (b.user.id !== players[1].id) {
+                    if (b.user.id !== players[0].id) {
                         b.reply({
-                            content: "❌ Ce choix ne te concerne pas.",
+                            content: "❌ This choice is not for you.",
                             flags: MessageFlags.Ephemeral,
                         });
                         return false;
@@ -231,9 +208,7 @@ export class MenuSelectDifficulty {
 
         if (!btn) {
             await response
-                .edit({
-                    components: [this.buildContainer(true, "⏱️ Sélection expirée.", COLOR_TIMEOUT)],
-                })
+                .edit({ components: [this.buildContainer(true, "⏱️ Selection expired.", COLOR_TIMEOUT)] })
                 .catch(() => {});
             return null;
         }
@@ -242,7 +217,7 @@ export class MenuSelectDifficulty {
         if (!found) return null;
 
         await btn.update({
-            components: [this.buildContainer(true, `⏳ Lancement en mode **${found.label}**...`)],
+            components: [this.buildContainer(true, `⏳ Starting in **${found.label}** mode...`)],
         });
 
         return { difficulty: found.value, message: response };
@@ -250,12 +225,12 @@ export class MenuSelectDifficulty {
 
     private buildContainer(
         disabled = false,
-        status = "Sélectionnez le niveau de l'adversaire IA.",
-        color = COLOR_DEFAULT
+        status = "Select the opponent difficulty.",
+        color = COLOR_DEFAULT,
     ): ContainerBuilder {
         return new ContainerBuilder()
             .setAccentColor(color)
-            .addTextDisplayComponents(new TextDisplayBuilder().setContent("## 🤖 Choisissez la difficulté"))
+            .addTextDisplayComponents(new TextDisplayBuilder().setContent("## 🤖 Choose difficulty"))
             .addTextDisplayComponents(new TextDisplayBuilder().setContent(status))
             .addSeparatorComponents(new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small))
             .addActionRowComponents(
@@ -266,9 +241,9 @@ export class MenuSelectDifficulty {
                             .setLabel(b.label)
                             .setEmoji(b.emoji)
                             .setStyle(b.style)
-                            .setDisabled(disabled)
-                    )
-                )
+                            .setDisabled(disabled),
+                    ),
+                ),
             );
     }
 }

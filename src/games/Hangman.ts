@@ -1,5 +1,6 @@
 import type { HangmanOptions, IGame } from "../structures/Types";
-import * as varHang from "../var/";
+import * as varHang from "../Variables";
+
 import {
     ActionRowBuilder,
     ComponentType,
@@ -41,7 +42,7 @@ export default class Hangman implements IGame {
         const theme = options.theme ?? {};
 
         this.colors = {
-            play: theme.colors?.play ?? 0x5865f2,
+            play:         theme.colors?.play ?? 0x5865f2,
             win: theme.colors?.win ?? 0xffd700,
             lose: theme.colors?.lose ?? 0x808080,
         };

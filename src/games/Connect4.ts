@@ -72,7 +72,7 @@ export default class Connect4 implements IGame {
             empty: theme.emojis?.empty ?? "⬛",
             win: theme.emojis?.win ?? "⚪",
         };
-        this.title = lang.title ?? "Puissance 4";
+        this.title = lang.title ?? "Connect Four";
     }
 
     private cellEmoji(cell: number): string {
@@ -155,15 +155,15 @@ export default class Connect4 implements IGame {
         const options: StringSelectMenuOptionBuilder[] = [];
         if (disabled) {
             for (let c = 0; c < COLS; c++)
-                options.push(new StringSelectMenuOptionBuilder().setLabel(`Colonne ${c + 1}`).setValue(`${c}`));
+                options.push(new StringSelectMenuOptionBuilder().setLabel(`Column ${c + 1}`).setValue(`${c}`));
         } else {
             for (let c = 0; c < COLS; c++)
                 if (this.heights[c]! >= 0)
-                    options.push(new StringSelectMenuOptionBuilder().setLabel(`Colonne ${c + 1}`).setValue(`${c}`));
+                    options.push(new StringSelectMenuOptionBuilder().setLabel(`Column ${c + 1}`).setValue(`${c}`));
         }
         const menu = new StringSelectMenuBuilder()
             .setCustomId("c4_select")
-            .setPlaceholder("Choisissez une colonne…")
+            .setPlaceholder("Choose a column…")
             .addOptions(options)
             .setDisabled(disabled);
         return [new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(menu)];
@@ -200,7 +200,7 @@ export default class Connect4 implements IGame {
             this.gameOver = true;
             this.cleanup();
             await this.message!.edit({
-                components: [this.buildContainer("⏱️ Aucun joueur n'a joué — partie annulée.", this.colors.draw, true)],
+                components: [this.buildContainer("⏱️ No one played — game cancelled.", this.colors.draw, true)],
                 flags: MessageFlags.IsComponentsV2,
             }).catch(() => {});
             return;
@@ -213,7 +213,7 @@ export default class Connect4 implements IGame {
         await this.message!.edit({
             components: [
                 this.buildContainer(
-                    `⏱️ Temps écoulé — Tour de ${this.cellEmoji(this.currentPlayer + 1)} **${next.username}** (${timeoutSecs}s)`,
+                    `⏱️ Time's up — ${this.cellEmoji(this.currentPlayer + 1)} **${next.username}**'s turn (${timeoutSecs}s)`,
                     this.colors.play
                 ),
             ],
@@ -235,7 +235,7 @@ export default class Connect4 implements IGame {
     async launch(inviteMessage: Message | null): Promise<void> {
         const firstPlayer = this.players[this.currentPlayer]!;
         const timeoutSecs = this.turnTimeout / 1000;
-        const firstStatus = `Tour de ${this.cellEmoji(this.currentPlayer + 1)} **${firstPlayer.username}** (${timeoutSecs}s)`;
+        const firstStatus = `${this.cellEmoji(this.currentPlayer + 1)} **${firstPlayer.username}**'s turn (${timeoutSecs}s)`;
 
         if (inviteMessage) {
             await inviteMessage.edit({
@@ -253,7 +253,7 @@ export default class Connect4 implements IGame {
 
         const outsiderReply = (i: ButtonInteraction | StringSelectMenuInteraction) =>
             i.reply({
-                embeds: [{ description: "❌ Tu ne participes pas à cette partie.", color: Colors.Red }],
+                embeds: [{ description: "❌ You are not part of this game.", color: Colors.Red }],
                 flags: MessageFlags.Ephemeral,
             });
 
@@ -293,7 +293,7 @@ export default class Connect4 implements IGame {
 
         if (interaction.user.id !== player.id) {
             return void interaction.reply({
-                embeds: [{ description: "❌ Ce n'est pas ton tour.", color: Colors.Red }],
+                embeds: [{ description: "❌ It's not your turn.", color: Colors.Red }],
                 flags: MessageFlags.Ephemeral,
             });
         }
@@ -301,7 +301,7 @@ export default class Connect4 implements IGame {
         const row = this.drop(col);
         if (row === -1) {
             return void interaction.reply({
-                embeds: [{ description: "❌ Cette colonne est pleine.", color: Colors.Red }],
+                embeds: [{ description: "❌ This column is full.", color: Colors.Red }],
                 flags: MessageFlags.Ephemeral,
             });
         }
@@ -314,7 +314,7 @@ export default class Connect4 implements IGame {
             return void interaction.update({
                 components: [
                     this.buildContainer(
-                        `🏆 ${this.cellEmoji(this.currentPlayer + 1)} **${player.username}** a gagné !`,
+                        `🏆 ${this.cellEmoji(this.currentPlayer + 1)} **${player.username}** won!`,
                         this.colors.win,
                         true
                     ),
@@ -326,7 +326,7 @@ export default class Connect4 implements IGame {
             this.gameOver = true;
             this.cleanup();
             return void interaction.update({
-                components: [this.buildContainer("🤝 **Match nul !**", this.colors.draw, true)],
+                components: [this.buildContainer("🤝 **Draw!**", this.colors.draw, true)],
             });
         }
 
@@ -337,7 +337,7 @@ export default class Connect4 implements IGame {
         await interaction.update({
             components: [
                 this.buildContainer(
-                    `Tour de ${this.cellEmoji(this.currentPlayer + 1)} **${next.username}** (${timeoutSecs}s)`,
+                    `${this.cellEmoji(this.currentPlayer + 1)} **${next.username}**'s turn (${timeoutSecs}s)`,
                     this.colors.play
                 ),
             ],
@@ -351,7 +351,7 @@ export default class Connect4 implements IGame {
         this.gameOver = true;
         await this.message
             .edit({
-                components: [this.buildContainer("⏱️ Temps écoulé.", this.colors.draw, true)],
+                components: [this.buildContainer("⏱️ Time's up.", this.colors.draw, true)],
             })
             .catch(() => {});
         this.cleanup();
