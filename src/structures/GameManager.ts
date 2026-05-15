@@ -6,14 +6,10 @@ import { Connect4, RPS, TicTacToe, Hangman } from "../games";
 import { MenuSelectDifficulty, MenuWaitPlayer } from "./Utils";
 import { LRUCache } from "lru-cache";
 
-const antispamCache = new LRUCache<string, string>({
-    max: 1000,
-    ttlAutopurge: true,
-});
-
 export class GameManager {
     readonly client: Client;
     readonly options: GameManagerOptions;
+    private antiSpamCache?: LRUCache<string, string>;
 
     /**
      * @param client Your bot's Discord.js client.
@@ -23,10 +19,18 @@ export class GameManager {
         this.client = client;
         this.options = {
             antiSpam: {
-                enable: options.antiSpam.enable ?? true,
-                cooldown: options.antiSpam.cooldown ?? 60_000,
+                enable: options.antiSpam.enable,
+                cooldown: options.antiSpam.cooldown,
+                maxEntriesCache: options.antiSpam.maxEntriesCache,
             },
         };
+        if (this.options.antiSpam.enable) {
+            this.antiSpamCache = new LRUCache<string, string>({
+                max: this.options.antiSpam.maxEntriesCache,
+                ttl: this.options.antiSpam.cooldown,
+                ttlAutopurge: true,
+            });
+        }
     }
 
     /**
@@ -48,10 +52,9 @@ export class GameManager {
         if (!interaction.deferred && !interaction.replied) await interaction.deferReply();
 
         const { players } = options;
-
-        if (this.options.antiSpam?.enable) {
+        if (this.options.antiSpam.enable && this.antiSpamCache) {
             const cacheKey = `${players[0].id}-${players[1].id}`;
-            const cachedGame = antispamCache.get(cacheKey);
+            const cachedGame = this.antiSpamCache.get(cacheKey);
             if (cachedGame) {
                 await interaction.followUp({
                     embeds: [{ description: `> ❌ You are already playing against this user.`, color: Colors.Red }],
@@ -59,7 +62,7 @@ export class GameManager {
                 });
                 return;
             }
-            antispamCache.set(cacheKey, interaction.id, { ttl: this.options.antiSpam.cooldown });
+            this.antiSpamCache.set(cacheKey, interaction.id);
         }
 
         switch (gameName) {

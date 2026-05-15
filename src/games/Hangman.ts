@@ -26,6 +26,7 @@ export default class Hangman implements IGame {
     private readonly players: [User, User];
     private readonly colors: { play: number; win: number; lose: number };
     private readonly title: string;
+    private readonly lifeCount: number;
 
     private currentPlayer: 0 | 1 = 0;
 
@@ -40,12 +41,12 @@ export default class Hangman implements IGame {
         this.players = options.players;
         const lang = options.lang ?? {};
         const theme = options.theme ?? {};
-
         this.colors = {
-            play:         theme.colors?.play ?? 0x5865f2,
+            play: theme.colors?.play ?? 0x5865f2,
             win: theme.colors?.win ?? 0xffd700,
             lose: theme.colors?.lose ?? 0x808080,
         };
+        this.lifeCount = options.param?.lifeCount ?? 6;
         this.title = lang.title ?? "Pendu";
         this.word =
             varHang.WORDS[Math.floor(Math.random() * varHang.WORDS.length)]!;
@@ -159,7 +160,7 @@ export default class Hangman implements IGame {
             });
         }
 
-        if (this.wrongCount >= 6) {
+        if (this.wrongCount >= (this.lifeCount ?? 6)) {
             this.gameOver = true;
             return void interaction.update({
                 components: [
@@ -238,7 +239,7 @@ export default class Hangman implements IGame {
         color?: number,
         disabled = false,
     ): ContainerBuilder {
-        const livesLeft = 6 - this.wrongCount;
+        const livesLeft = this.lifeCount - this.wrongCount;
         const lives = "❤️".repeat(livesLeft) + "🖤".repeat(this.wrongCount);
         const wordLine = `\`${this.word
             .split("")

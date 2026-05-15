@@ -5,6 +5,7 @@ export interface GameManagerOptions {
     antiSpam: {
         enable:boolean;
         cooldown:number;
+        maxEntriesCache: number;
     };
 }
 
@@ -135,10 +136,7 @@ export interface HangmanTheme {
         /** Color on loss or timeout. Default: `0x808080` */
         lose?: number;
     },
-    opt?:{
-        life?:number;
-        
-    }
+   
 }
 
 export interface HangmanOptions {
@@ -150,5 +148,9 @@ export interface HangmanOptions {
         title?: string;
         /** Title displayed in the invite message. Default: `"Hangman Challenge"` */
         inviteTitle?: string;
+    };
+     param?:{
+        lifeCount?:number;
+        
     };
 }
