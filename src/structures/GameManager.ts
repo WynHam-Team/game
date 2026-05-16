@@ -46,7 +46,7 @@ export class GameManager {
     async createGame(
         gameName: GameNameType,
         interaction: Interaction,
-        options: Connect4Options | RPSOptions | TicTacToeOptions | HangmanOptions,
+        options: Connect4Options | RPSOptions | TicTacToeOptions | HangmanOptions
     ): Promise<void> {
         if (!interaction.isRepliable()) throw new Error("Interaction is not repliable.");
         if (!interaction.deferred && !interaction.replied) await interaction.deferReply();
@@ -97,7 +97,7 @@ export class GameManager {
                 } else {
                     const game = new TicTacToe(interaction, opts);
                     await new MenuWaitPlayer(this.client, interaction, {
-                        title: opts.theme?.inviteTitle ?? "Tic-Tac-Toe Challenge",
+                        title: opts.lang?.inviteTitle ?? "Tic-Tac-Toe Challenge",
                     }).start(game, players);
                 }
                 return;

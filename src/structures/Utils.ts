@@ -1,4 +1,4 @@
-import { BotDifficulty, type IGame, type InviteResult } from "./Types";
+import { BotDifficulty, InviteResult, type IGame } from "./Types";
 
 import {
     Client,
@@ -51,7 +51,7 @@ export class MenuWaitPlayer {
      */
     async waitForAnswer(
         challenger: User,
-        challenged: User,
+        challenged: User
     ): Promise<{ result: InviteResult; message: Message | null }> {
         const response = await this.interaction.followUp({
             components: [
@@ -59,7 +59,7 @@ export class MenuWaitPlayer {
                     challenger,
                     challenged,
                     `<@${challenged.id}>, do you accept the challenge ?`,
-                    Colors.Green,
+                    Colors.Green
                 ),
             ],
             flags: MessageFlags.IsComponentsV2,
@@ -92,12 +92,12 @@ export class MenuWaitPlayer {
                             challenged,
                             `⏱️ **${challenged.username}** did not respond to the challenge.`,
                             Colors.Red,
-                            true,
+                            true
                         ),
                     ],
                 })
                 .catch(() => {});
-            return { result: "timeout", message: response };
+            return { result: InviteResult.Timeout, message: response };
         }
 
         if (btn.customId === "c4_decline") {
@@ -108,11 +108,11 @@ export class MenuWaitPlayer {
                         challenged,
                         `**${challenged.username}** declined the challenge.`,
                         Colors.Red,
-                        true,
+                        true
                     ),
                 ],
             });
-            return { result: "declined", message: response };
+            return { result: InviteResult.Declined, message: response };
         }
 
         await btn.update({
@@ -120,7 +120,7 @@ export class MenuWaitPlayer {
                 this.buildInviteContainer(challenger, challenged, "⏳ Starting the game...", Colors.Blue, true),
             ],
         });
-        return { result: "accepted", message: response };
+        return { result: InviteResult.Accepted, message: response };
     }
 
     private buildInviteContainer(
@@ -128,19 +128,17 @@ export class MenuWaitPlayer {
         challenged: User,
         status: string,
         color: number,
-        disabled = false,
+        disabled = false
     ): ContainerBuilder {
         return new ContainerBuilder()
             .setAccentColor(color)
             .addTextDisplayComponents(new TextDisplayBuilder().setContent(`## ⚔️ ${this.data.title}`))
             .addTextDisplayComponents(
                 new TextDisplayBuilder().setContent(
-                    `🔴 **${challenger.username}** challenges 🟡 **${challenged.username}**!\n\n${status}`,
-                ),
+                    `🔴 **${challenger.username}** challenges 🟡 **${challenged.username}**!\n\n${status}`
+                )
             )
-            .addSeparatorComponents(
-                new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small),
-            )
+            .addSeparatorComponents(new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small))
             .addActionRowComponents(
                 new ActionRowBuilder<ButtonBuilder>().addComponents(
                     new ButtonBuilder()
@@ -154,8 +152,8 @@ export class MenuWaitPlayer {
                         .setLabel("Decline")
                         .setEmoji("❌")
                         .setStyle(ButtonStyle.Danger)
-                        .setDisabled(disabled),
-                ),
+                        .setDisabled(disabled)
+                )
             );
     }
 }
@@ -167,7 +165,13 @@ const BUTTONS = [
     { id: "diff_easy", label: "Easy", emoji: "😴", style: ButtonStyle.Success, value: BotDifficulty.Easy },
     { id: "diff_normal", label: "Normal", emoji: "😐", style: ButtonStyle.Primary, value: BotDifficulty.Normal },
     { id: "diff_hard", label: "Hard", emoji: "😤", style: ButtonStyle.Secondary, value: BotDifficulty.Hard },
-    { id: "diff_impossible", label: "Impossible", emoji: "💀", style: ButtonStyle.Danger, value: BotDifficulty.Impossible },
+    {
+        id: "diff_impossible",
+        label: "Impossible",
+        emoji: "💀",
+        style: ButtonStyle.Danger,
+        value: BotDifficulty.Impossible,
+    },
 ] as const;
 
 /** Difficulty selection menu, shown only when playing against a bot. */
@@ -226,7 +230,7 @@ export class MenuSelectDifficulty {
     private buildContainer(
         disabled = false,
         status = "Select the opponent difficulty.",
-        color = COLOR_DEFAULT,
+        color = COLOR_DEFAULT
     ): ContainerBuilder {
         return new ContainerBuilder()
             .setAccentColor(color)
@@ -241,9 +245,9 @@ export class MenuSelectDifficulty {
                             .setLabel(b.label)
                             .setEmoji(b.emoji)
                             .setStyle(b.style)
-                            .setDisabled(disabled),
-                    ),
-                ),
+                            .setDisabled(disabled)
+                    )
+                )
             );
     }
 }

@@ -20,9 +20,14 @@ import {
 
 // The 8 winning combinations (indices in the flat 3×3 array)
 const WIN_LINES = [
-    [0, 1, 2], [3, 4, 5], [6, 7, 8], // rows
-    [0, 3, 6], [1, 4, 7], [2, 5, 8], // columns
-    [0, 4, 8], [2, 4, 6],             // diagonals
+    [0, 1, 2],
+    [3, 4, 5],
+    [6, 7, 8], // rows
+    [0, 3, 6],
+    [1, 4, 7],
+    [2, 5, 8], // columns
+    [0, 4, 8],
+    [2, 4, 6], // diagonals
 ] as const;
 
 export default class TicTacToe implements IGame {
@@ -55,7 +60,7 @@ export default class TicTacToe implements IGame {
             p2: t?.emojis?.player2 ?? "⭕",
             empty: t?.emojis?.empty ?? "⬜",
         };
-        this.title = t?.title ?? "Tic-Tac-Toe";
+        this.title = options.lang?.title ?? "Tic-Tac-Toe";
     }
 
     private checkWin(): boolean {
@@ -96,7 +101,7 @@ export default class TicTacToe implements IGame {
                         .setCustomId(`ttt_${i}`)
                         .setEmoji(emoji)
                         .setStyle(style)
-                        .setDisabled(disabled || cell !== 0),
+                        .setDisabled(disabled || cell !== 0)
                 );
             }
             rows.push(row);
@@ -111,8 +116,8 @@ export default class TicTacToe implements IGame {
             .addTextDisplayComponents(new TextDisplayBuilder().setContent(`## ${this.title}`))
             .addTextDisplayComponents(
                 new TextDisplayBuilder().setContent(
-                    `${this.emojis.p1} **${p1!.username}**  vs  ${this.emojis.p2} **${p2!.username}**`,
-                ),
+                    `${this.emojis.p1} **${p1!.username}**  vs  ${this.emojis.p2} **${p2!.username}**`
+                )
             )
             .addSeparatorComponents(new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small))
             .addTextDisplayComponents(new TextDisplayBuilder().setContent(status))
@@ -205,9 +210,11 @@ export default class TicTacToe implements IGame {
 
     private async handleEnd(): Promise<void> {
         if (!this.message || this.gameOver) return;
-        await this.message.edit({
-            components: [this.buildContainer("⏱️ Time's up.", this.colors.draw, true)],
-        }).catch(() => {});
+        await this.message
+            .edit({
+                components: [this.buildContainer("⏱️ Time's up.", this.colors.draw, true)],
+            })
+            .catch(() => {});
     }
 
     private async playBotMove(): Promise<void> {
@@ -251,13 +258,17 @@ export default class TicTacToe implements IGame {
         }
         // Perfect minimax — the 3×3 grid is trivial (< 9! nodes)
         const botPiece = (this.currentPlayer + 1) as 1 | 2;
-        let bestScore = -Infinity, bestCell = -1;
+        let bestScore = -Infinity,
+            bestCell = -1;
         for (let i = 0; i < 9; i++) {
             if (this.board[i] !== 0) continue;
             this.board[i] = botPiece;
             const s = this.minimax(false, botPiece, 9);
             this.board[i] = 0;
-            if (s > bestScore) { bestScore = s; bestCell = i; }
+            if (s > bestScore) {
+                bestScore = s;
+                bestCell = i;
+            }
         }
         return bestCell;
     }

@@ -1,4 +1,5 @@
-import type { RPSOptions, IGame, Choice } from "../structures/Types";
+import type { RPSOptions, IGame } from "../structures/Types";
+import { Choice } from "../structures/Types";
 
 import {
     ActionRowBuilder,
@@ -17,19 +18,19 @@ import {
     User,
 } from "discord.js";
 
-const BEATS: Record<Choice, Choice> = {
-    rock: "scissors",
-    paper: "rock",
-    scissors: "paper",
+const BEATS: Record<Choice, string> = {
+    [Choice.Rock]: "scissors",
+    [Choice.Paper]: "rock",
+    [Choice.Scissors]: "paper",
 };
 
 const LABELS: Record<Choice, string> = {
-    rock: "Rock",
-    paper: "Paper",
-    scissors: "Scissors",
+    [Choice.Rock]: "Rock",
+    [Choice.Paper]: "Paper",
+    [Choice.Scissors]: "Scissors",
 };
 
-const CHOICES: Choice[] = ["rock", "paper", "scissors"];
+const CHOICES: Choice[] = [Choice.Rock, Choice.Paper, Choice.Scissors];
 
 const COLLECTOR_TIME = 120_000;
 
@@ -115,10 +116,12 @@ export default class RPS implements IGame {
         this.choices[idx] = choice;
 
         await btn.reply({
-            embeds: [{
-                description: `✅ You chose **${this.emojis[choice]} ${LABELS[choice]}** — waiting for your opponent…`,
-                color: this.colors.play,
-            }],
+            embeds: [
+                {
+                    description: `✅ You chose **${this.emojis[choice]} ${LABELS[choice]}** — waiting for your opponent…`,
+                    color: this.colors.play,
+                },
+            ],
             flags: MessageFlags.Ephemeral,
         });
 
@@ -131,10 +134,12 @@ export default class RPS implements IGame {
             await this.resolve();
         } else {
             await this.message!.edit({
-                components: [this.buildContainer(
-                    `✅ **${this.players[idx]!.username}** made their choice — waiting for the other player…`,
-                    this.colors.play,
-                )],
+                components: [
+                    this.buildContainer(
+                        `✅ **${this.players[idx]!.username}** made their choice — waiting for the other player…`,
+                        this.colors.play
+                    ),
+                ],
                 flags: MessageFlags.IsComponentsV2,
             });
         }
@@ -186,10 +191,12 @@ export default class RPS implements IGame {
             color = this.colors.draw;
         }
 
-        await this.message.edit({
-            components: [this.buildContainer(status, color, true)],
-            flags: MessageFlags.IsComponentsV2,
-        }).catch(() => {});
+        await this.message
+            .edit({
+                components: [this.buildContainer(status, color, true)],
+                flags: MessageFlags.IsComponentsV2,
+            })
+            .catch(() => {});
     }
 
     private buildContainer(status: string, color: number, disabled = false): ContainerBuilder {
@@ -201,14 +208,16 @@ export default class RPS implements IGame {
                     .setLabel(LABELS[c])
                     .setEmoji(this.emojis[c])
                     .setStyle(ButtonStyle.Secondary)
-                    .setDisabled(disabled),
-            ),
+                    .setDisabled(disabled)
+            )
         );
 
         return new ContainerBuilder()
             .setAccentColor(color)
             .addTextDisplayComponents(new TextDisplayBuilder().setContent(`## ${this.title}`))
-            .addTextDisplayComponents(new TextDisplayBuilder().setContent(`**${p1!.username}**  vs  **${p2!.username}**`))
+            .addTextDisplayComponents(
+                new TextDisplayBuilder().setContent(`**${p1!.username}**  vs  **${p2!.username}**`)
+            )
             .addSeparatorComponents(new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small))
             .addTextDisplayComponents(new TextDisplayBuilder().setContent(status))
             .addActionRowComponents(row);

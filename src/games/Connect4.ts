@@ -6,8 +6,6 @@ import {
     ButtonStyle,
     ComponentType,
     ContainerBuilder,
-    TextDisplayBuilder,
-    SeparatorBuilder,
     SeparatorSpacingSize,
     StringSelectMenuBuilder,
     StringSelectMenuOptionBuilder,
@@ -29,7 +27,6 @@ const DIRECTIONS = [
 
 const ROWS = 6;
 const COLS = 7;
-const COLLECTOR_TIME = 300_000;
 
 export default class Connect4 implements IGame {
     private readonly interaction: RepliableInteraction;
@@ -173,16 +170,14 @@ export default class Connect4 implements IGame {
         const [p1, p2] = this.players;
         const base = new ContainerBuilder()
             .setAccentColor(color)
-            .addTextDisplayComponents(new TextDisplayBuilder().setContent(`## ${this.title}`))
-            .addTextDisplayComponents(
-                new TextDisplayBuilder().setContent(
-                    `${this.emojis.p1} **${p1!.username}**  vs  ${this.emojis.p2} **${p2!.username}**`
-                )
+            .addTextDisplayComponents(text => text.setContent(`## ${this.title}`))
+            .addTextDisplayComponents(text =>
+                text.setContent(`${this.emojis.p1} **${p1!.username}**  vs  ${this.emojis.p2} **${p2!.username}**`)
             )
-            .addSeparatorComponents(new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small))
-            .addTextDisplayComponents(new TextDisplayBuilder().setContent(this.renderBoard()))
-            .addSeparatorComponents(new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small))
-            .addTextDisplayComponents(new TextDisplayBuilder().setContent(status));
+            .addSeparatorComponents(sep => sep.setDivider(true).setSpacing(SeparatorSpacingSize.Small))
+            .addTextDisplayComponents(text => text.setContent(this.renderBoard()))
+            .addSeparatorComponents(sep => sep.setDivider(true).setSpacing(SeparatorSpacingSize.Small))
+            .addTextDisplayComponents(text => text.setContent(status));
         if (this.inputType === "select") return base.addActionRowComponents(...this.createSelectMenu(disabled));
         return base.addActionRowComponents(...this.createButtons(disabled));
     }
@@ -200,7 +195,7 @@ export default class Connect4 implements IGame {
             this.gameOver = true;
             this.cleanup();
             await this.message!.edit({
-                components: [this.buildContainer("⏱️ No one played — game cancelled.", this.colors.draw, true)],
+                components: [this.buildContainer("`⏱️` No one played — game cancelled.", this.colors.draw, true)],
                 flags: MessageFlags.IsComponentsV2,
             }).catch(() => {});
             return;
@@ -213,7 +208,7 @@ export default class Connect4 implements IGame {
         await this.message!.edit({
             components: [
                 this.buildContainer(
-                    `⏱️ Time's up — ${this.cellEmoji(this.currentPlayer + 1)} **${next.username}**'s turn (${timeoutSecs}s)`,
+                    `\`⏱️\` Time's up — ${this.cellEmoji(this.currentPlayer + 1)} **${next.username}**'s turn (${timeoutSecs}s)`,
                     this.colors.play
                 ),
             ],
@@ -253,14 +248,14 @@ export default class Connect4 implements IGame {
 
         const outsiderReply = (i: ButtonInteraction | StringSelectMenuInteraction) =>
             i.reply({
-                embeds: [{ description: "❌ You are not part of this game.", color: Colors.Red }],
+                embeds: [{ description: "`❌` You are not part of this game.", color: Colors.Red }],
                 flags: MessageFlags.Ephemeral,
             });
 
         if (this.inputType === "select") {
             const col = this.message.createMessageComponentCollector({
                 componentType: ComponentType.StringSelect,
-                time: COLLECTOR_TIME,
+                time: 300_000,
                 filter: sel => {
                     if (this.players.some(p => p.id === sel.user.id)) return true;
                     outsiderReply(sel);
@@ -273,7 +268,7 @@ export default class Connect4 implements IGame {
         } else {
             const col = this.message.createMessageComponentCollector({
                 componentType: ComponentType.Button,
-                time: COLLECTOR_TIME,
+                time: 300_000,
                 filter: btn => {
                     if (this.players.some(p => p.id === btn.user.id)) return true;
                     outsiderReply(btn);
@@ -293,7 +288,7 @@ export default class Connect4 implements IGame {
 
         if (interaction.user.id !== player.id) {
             return void interaction.reply({
-                embeds: [{ description: "❌ It's not your turn.", color: Colors.Red }],
+                embeds: [{ description: "`❌` It's not your turn.", color: Colors.Red }],
                 flags: MessageFlags.Ephemeral,
             });
         }
@@ -301,7 +296,7 @@ export default class Connect4 implements IGame {
         const row = this.drop(col);
         if (row === -1) {
             return void interaction.reply({
-                embeds: [{ description: "❌ This column is full.", color: Colors.Red }],
+                embeds: [{ description: "`❌` This column is full.", color: Colors.Red }],
                 flags: MessageFlags.Ephemeral,
             });
         }
