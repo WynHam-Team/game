@@ -247,7 +247,7 @@ export default class Connect4 implements IGame {
         }
 
         const outsiderReply = (i: ButtonInteraction | StringSelectMenuInteraction) =>
-            i.reply({
+            i.followUp({
                 embeds: [{ description: "`❌` You are not part of this game.", color: Colors.Red }],
                 flags: MessageFlags.Ephemeral,
             });
@@ -287,7 +287,7 @@ export default class Connect4 implements IGame {
         const player = this.players[this.currentPlayer]!;
 
         if (interaction.user.id !== player.id) {
-            return void interaction.reply({
+            return void interaction.followUp({
                 embeds: [{ description: "`❌` It's not your turn.", color: Colors.Red }],
                 flags: MessageFlags.Ephemeral,
             });
@@ -295,7 +295,7 @@ export default class Connect4 implements IGame {
 
         const row = this.drop(col);
         if (row === -1) {
-            return void interaction.reply({
+            return void interaction.followUp({
                 embeds: [{ description: "`❌` This column is full.", color: Colors.Red }],
                 flags: MessageFlags.Ephemeral,
             });

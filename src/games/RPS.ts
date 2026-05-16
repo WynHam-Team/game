@@ -32,8 +32,6 @@ const LABELS: Record<Choice, string> = {
 
 const CHOICES: Choice[] = [Choice.Rock, Choice.Paper, Choice.Scissors];
 
-const COLLECTOR_TIME = 120_000;
-
 export default class RPS implements IGame {
     private readonly interaction: RepliableInteraction;
     private readonly players: [User, User];
@@ -66,9 +64,7 @@ export default class RPS implements IGame {
     }
 
     async launch(inviteMessage: Message | null): Promise<void> {
-        const [p1, p2] = this.players;
-        const status = `**${p1!.username}** vs **${p2!.username}** — Ready!`;
-
+        const status = `Make your choice ! `;
         if (inviteMessage) {
             await inviteMessage.edit({
                 components: [this.buildContainer(status, this.colors.play)],
@@ -85,7 +81,7 @@ export default class RPS implements IGame {
 
         const collector = this.message.createMessageComponentCollector({
             componentType: ComponentType.Button,
-            time: COLLECTOR_TIME,
+            time: 120_000,
             filter: btn => {
                 if (this.players.some(p => p.id === btn.user.id)) return true;
                 btn.reply({

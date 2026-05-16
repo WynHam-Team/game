@@ -2,7 +2,7 @@ import { Message, User } from "discord.js";
 
 export interface GameManagerOptions {
     /** Enable antispam — prevents the same user from starting two games within 15 minutes. Default: `true`. */
-    antiSpamSettings: {
+    antiSpam: {
         enable: boolean;
         cooldown: number;
         maxEntriesCache: number;
@@ -75,6 +75,7 @@ export interface Connect4Options {
         /** Title displayed in the invite message. Default: `"Connect Four Challenge"` */
         inviteTitle?: string;
     };
+    difficulty?: BotDifficulty;
 }
 
 export interface RPSOptions {
@@ -134,19 +135,19 @@ export interface TicTacToeOptions {
     /** Bot difficulty — only used if player 2 is a bot. Default: `Hard`. */
     difficulty?: BotDifficulty;
 }
-
+type lifeCount = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
 export interface HangmanOptions {
     players: [User, User];
     turnTimeout?: number;
     theme?: {
         colors?: {
-        /** Color during the game. Default: `0x5865f2` */
-        play?: number;
-        /** Color on win. Default: `0xffd700` */
-        win?: number;
-        /** Color on loss or timeout. Default: `0x808080` */
-        lose?: number;
-    };
+            /** Color during the game. Default: `0x5865f2` */
+            play?: number;
+            /** Color on win. Default: `0xffd700` */
+            win?: number;
+            /** Color on loss or timeout. Default: `0x808080` */
+            lose?: number;
+        };
     };
     lang?: {
         /** Title displayed on the game board. Default: `"Hangman"` */
@@ -155,6 +156,6 @@ export interface HangmanOptions {
         inviteTitle?: string;
     };
     param?: {
-        lifeCount?: number;
+        lifeCount?: lifeCount;
     };
 }

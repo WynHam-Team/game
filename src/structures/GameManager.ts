@@ -1,7 +1,12 @@
-import type { Connect4Options, RPSOptions, TicTacToeOptions, HangmanOptions, GameManagerOptions } from "./Types";
-
+import {
+    Connect4Options,
+    RPSOptions,
+    TicTacToeOptions,
+    HangmanOptions,
+    GameManagerOptions,
+    GameNameType,
+} from "./Types";
 import { Client, Colors, Interaction, MessageFlags, User } from "discord.js";
-import { GameNameType } from "./Types";
 import { Connect4, RPS, TicTacToe, Hangman } from "../games";
 import { MenuSelectDifficulty, MenuWaitPlayer } from "./Utils";
 import { LRUCache } from "lru-cache";
@@ -18,16 +23,16 @@ export class GameManager {
     constructor(client: Client, options: GameManagerOptions) {
         this.client = client;
         this.options = {
-            antiSpamSettings: {
-                enable: options.antiSpamSettings.enable,
-                cooldown: options.antiSpamSettings.cooldown,
-                maxEntriesCache: options.antiSpamSettings.maxEntriesCache,
+            antiSpam: {
+                enable: options.antiSpam.enable,
+                cooldown: options.antiSpam.cooldown,
+                maxEntriesCache: options.antiSpam.maxEntriesCache,
             },
         };
-        if (this.options.antiSpamSettings.enable) {
+        if (this.options.antiSpam.enable) {
             this.antiSpamCache = new LRUCache<string, string>({
-                max: this.options.antiSpamSettings.maxEntriesCache,
-                ttl: this.options.antiSpamSettings.cooldown,
+                max: this.options.antiSpam.maxEntriesCache,
+                ttl: this.options.antiSpam.cooldown,
                 ttlAutopurge: true,
             });
         }
@@ -52,7 +57,7 @@ export class GameManager {
         if (!interaction.deferred && !interaction.replied) await interaction.deferReply();
 
         const { players } = options;
-        if (this.options.antiSpamSettings.enable && this.antiSpamCache) {
+        if (this.options.antiSpam.enable && this.antiSpamCache) {
             const cacheKey = `${players[0].id}-${players[1].id}`;
             const cachedGame = this.antiSpamCache.get(cacheKey);
             if (cachedGame) {
@@ -69,9 +74,12 @@ export class GameManager {
             case GameNameType.Connect4: {
                 const opts = options as Connect4Options;
                 const game = new Connect4(interaction, opts);
-                await new MenuWaitPlayer(this.client, interaction, {
-                    title: opts.lang?.inviteTitle ?? "Connect Four Challenge",
-                }).start(game, players);
+                const bot = await this.validatePlayers(interaction, players);
+                if (bot)
+                    await new MenuWaitPlayer(this.client, interaction, {
+                        title: opts.lang?.inviteTitle ?? "Connect Four Challenge",
+                    }).start(game, players);
+
                 return;
             }
 
@@ -105,7 +113,10 @@ export class GameManager {
 
             case GameNameType.Hangman: {
                 const opts = options as HangmanOptions;
-                await new Hangman(interaction, opts).launch();
+                const game = new Hangman(interaction, opts);
+                await new MenuWaitPlayer(this.client, interaction, {
+                    title: opts.lang?.inviteTitle ?? "Hangman Challenge",
+                }).start(game, players);
                 return;
             }
 
@@ -126,9 +137,9 @@ export class GameManager {
             return false;
         }
 
-        if (players[0].bot) {
+        if (players[1].bot || players[0].bot) {
             await interaction.followUp({
-                embeds: [{ description: "> `❌` You cannot play as a bot.", color: Colors.Red }],
+                embeds: [{ description: "> `❌` You cannot play with bot.", color: Colors.Red }],
                 flags: MessageFlags.Ephemeral,
             });
             return false;

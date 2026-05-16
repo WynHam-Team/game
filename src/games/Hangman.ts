@@ -10,13 +10,9 @@ import {
     StringSelectMenuOptionBuilder,
     StringSelectMenuInteraction,
     MessageFlags,
-    Message,
     Colors,
     RepliableInteraction,
     User,
-    ButtonBuilder,
-    ButtonStyle,
-    ButtonInteraction,
 } from "discord.js";
 
 export default class Hangman implements IGame {
@@ -31,7 +27,6 @@ export default class Hangman implements IGame {
     private readonly word: string;
     private readonly guessed = new Set<string>();
     private wrongCount = 0;
-    private message: Message | null = null;
     private gameOver = false;
 
     constructor(interaction: RepliableInteraction, options: HangmanOptions) {
@@ -47,8 +42,16 @@ export default class Hangman implements IGame {
         this.lifeCount = options.param?.lifeCount ?? 6;
         this.title = lang.title ?? "Pendu";
         this.word = varHang.WORDS[Math.floor(Math.random() * varHang.WORDS.length)]!;
-    }
 
+        if (this.lifeCount >= 10) {
+            throw new Error(`The parameter "lifeCount" must be lower than 10 (received: ${this.lifeCount})`);
+        }
+    }
+    private getStage(): string {
+        const startStage = Math.max(0, 9 - this.lifeCount);
+        const index = startStage + this.wrongCount;
+        return varHang.HANGMAN_STAGES[Math.min(index, 9)]!;
+    }
     private async handleSelect(interaction: StringSelectMenuInteraction): Promise<void> {
         if (this.gameOver) return void interaction.deferUpdate();
 
@@ -112,36 +115,14 @@ export default class Hangman implements IGame {
     }
 
     private async handleEnd(): Promise<void> {
-        if (!this.message || this.gameOver) return;
-        await this.message
-            .edit({
+        if (!this.interaction || this.gameOver) return;
+        await this.interaction
+            .editReply({
                 components: [
                     this.buildContainer(`⏱️ Temps écoulé — Le mot était **${this.word}**.`, this.colors.lose, true),
                 ],
             })
             .catch(() => {});
-    }
-
-    private buildContainerDeclined(): ContainerBuilder {
-        return new ContainerBuilder()
-            .setAccentColor(this.colors.lose)
-            .addTextDisplayComponents(text => text.setContent(`## ${this.title}`))
-            .addTextDisplayComponents(text => text.setContent("❌ L'invitation a été refusée."));
-    }
-
-    private buildContainerPlayer(player: User): ContainerBuilder {
-        return new ContainerBuilder()
-            .setAccentColor(this.colors.play)
-            .addTextDisplayComponents(text => text.setContent(`## ${this.title}`))
-            .addTextDisplayComponents(text =>
-                text.setContent(`${player} — Tu as été invité à jouer au **${this.title}** !\nAcceptes-tu la partie ?`)
-            )
-            .addActionRowComponents(
-                new ActionRowBuilder<ButtonBuilder>().addComponents(
-                    new ButtonBuilder().setCustomId("hang_yes").setLabel("✅ Accepter").setStyle(ButtonStyle.Success),
-                    new ButtonBuilder().setCustomId("hang_no").setLabel("❌ Refuser").setStyle(ButtonStyle.Danger)
-                )
-            );
     }
 
     private buildContainer(status: string, color?: number, disabled = false): ContainerBuilder {
@@ -159,7 +140,7 @@ export default class Hangman implements IGame {
         const base = new ContainerBuilder()
             .setAccentColor(color ?? this.colors.play)
             .addTextDisplayComponents(text => text.setContent(`## ${this.title}`))
-            .addTextDisplayComponents(text => text.setContent(varHang.HANGMAN_STAGES[this.wrongCount]!))
+            .addTextDisplayComponents(text => text.setContent(this.getStage()))
             .addTextDisplayComponents(text => text.setContent(`${lives}\n\n${wordLine}`))
             .addSeparatorComponents(sep => sep.setDivider(true).setSpacing(SeparatorSpacingSize.Small))
             .addTextDisplayComponents(text => text.setContent(wrongLine))
@@ -193,46 +174,20 @@ export default class Hangman implements IGame {
     }
 
     async launch(): Promise<void> {
-        const invited = this.players[1]!;
-
-        const inviteMsg = await this.interaction.followUp({
-            components: [this.buildContainerPlayer(invited)],
-            flags: MessageFlags.IsComponentsV2,
-            fetchReply: true,
-        });
-
-        const approval = await inviteMsg
-            .awaitMessageComponent({
-                componentType: ComponentType.Button,
-                time: 60_000,
-                filter: (btn: ButtonInteraction) => btn.user.id === invited.id,
-            })
-            .catch(() => null);
-
-        if (!approval || approval.customId === "hang_no") {
-            await approval
-                ?.update({
-                    components: [this.buildContainerDeclined()],
-                })
-                .catch(() => inviteMsg.edit({ components: [this.buildContainerDeclined()] }));
-            return;
-        }
-
-        const { resource: startResource } = await approval.update({
+        const message = await this.interaction.editReply({
             components: [
                 this.buildContainer(`Tour de **${this.players[this.currentPlayer]!.username}** — Devinez le mot !`),
             ],
-            withResponse: true,
+            flags: MessageFlags.IsComponentsV2,
         });
-        this.message = startResource!.message!;
 
-        const collector = this.message.createMessageComponentCollector({
+        const collector = message.createMessageComponentCollector({
             componentType: ComponentType.StringSelect,
             time: 300_000,
             filter: sel => {
                 if (this.players.some(p => p.id === sel.user.id)) return true;
-                sel.followUp({
-                    embeds: [{ description: "❌ Ce n'est pas ta partie.", color: Colors.Red }],
+                sel.reply({
+                    embeds: [{ description: "`❌` Ce n'est pas ta partie.", color: Colors.Red }],
                     flags: MessageFlags.Ephemeral,
                 });
                 return false;
