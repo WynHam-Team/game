@@ -18,16 +18,16 @@ export class GameManager {
     constructor(client: Client, options: GameManagerOptions) {
         this.client = client;
         this.options = {
-            antiSpam: {
-                enable: options.antiSpam.enable,
-                cooldown: options.antiSpam.cooldown,
-                maxEntriesCache: options.antiSpam.maxEntriesCache,
+            antiSpamSettings: {
+                enable: options.antiSpamSettings.enable,
+                cooldown: options.antiSpamSettings.cooldown,
+                maxEntriesCache: options.antiSpamSettings.maxEntriesCache,
             },
         };
-        if (this.options.antiSpam.enable) {
+        if (this.options.antiSpamSettings.enable) {
             this.antiSpamCache = new LRUCache<string, string>({
-                max: this.options.antiSpam.maxEntriesCache,
-                ttl: this.options.antiSpam.cooldown,
+                max: this.options.antiSpamSettings.maxEntriesCache,
+                ttl: this.options.antiSpamSettings.cooldown,
                 ttlAutopurge: true,
             });
         }
@@ -52,7 +52,7 @@ export class GameManager {
         if (!interaction.deferred && !interaction.replied) await interaction.deferReply();
 
         const { players } = options;
-        if (this.options.antiSpam.enable && this.antiSpamCache) {
+        if (this.options.antiSpamSettings.enable && this.antiSpamCache) {
             const cacheKey = `${players[0].id}-${players[1].id}`;
             const cachedGame = this.antiSpamCache.get(cacheKey);
             if (cachedGame) {
@@ -115,10 +115,10 @@ export class GameManager {
     }
 
     /** Checks that players are valid (not the same user, not a bot as challenger). */
-    private async validatePlayers(interaction: Interaction, player1: User, player2: User): Promise<boolean> {
+    private async validatePlayers(interaction: Interaction, players: [User, User]): Promise<boolean> {
         if (!interaction.isRepliable()) return false;
 
-        if (player1.id === player2.id) {
+        if (players[0].id === players[1].id) {
             await interaction.followUp({
                 embeds: [{ description: "> `❌` You cannot play against yourself.", color: Colors.Red }],
                 flags: MessageFlags.Ephemeral,
@@ -126,7 +126,7 @@ export class GameManager {
             return false;
         }
 
-        if (player1.bot) {
+        if (players[0].bot) {
             await interaction.followUp({
                 embeds: [{ description: "> `❌` You cannot play as a bot.", color: Colors.Red }],
                 flags: MessageFlags.Ephemeral,
