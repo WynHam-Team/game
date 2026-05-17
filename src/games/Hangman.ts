@@ -420,7 +420,7 @@ export default class Hangman implements IGame {
      * Stops the active collector and clears the reference.
      *
      * Called internally when the game reaches a terminal state
-     * (win, loss, or manual stop). Safe to call multiple times.
+     * (win, loss, or manual stop).
      */
     private cleanup(): void {
         if (this.collector) {
