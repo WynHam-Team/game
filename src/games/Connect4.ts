@@ -16,6 +16,7 @@ import {
     Message,
     Colors,
     RepliableInteraction,
+    InteractionCollector,
 } from "discord.js";
 
 const DIRECTIONS = [
@@ -44,9 +45,8 @@ export default class Connect4 implements IGame {
     private currentPlayer: 0 | 1;
     private turnTimer: ReturnType<typeof setTimeout> | null = null;
     private consecutiveMisses = 0;
-    private message: Message | null = null;
-    private collector: { stop(): void } | null = null;
-    private gameOver = false;
+
+    private collector: InteractionCollector<any> | null = null;
 
     constructor(interaction: RepliableInteraction, options: Connect4Options) {
         this.interaction = interaction;
@@ -70,6 +70,13 @@ export default class Connect4 implements IGame {
             win: theme.emojis?.win ?? "⚪",
         };
         this.title = lang.title ?? "Connect Four";
+    }
+
+    private async notPlayer(interaction: ButtonInteraction | StringSelectMenuInteraction): Promise<void> {
+        await interaction.followUp({
+            embeds: [{ description: "> `❌` You are not part of this game.", color: Colors.Red }],
+            flags: MessageFlags.Ephemeral,
+        });
     }
 
     private cellEmoji(cell: number): string {
@@ -178,8 +185,9 @@ export default class Connect4 implements IGame {
             .addTextDisplayComponents(text => text.setContent(this.renderBoard()))
             .addSeparatorComponents(sep => sep.setDivider(true).setSpacing(SeparatorSpacingSize.Small))
             .addTextDisplayComponents(text => text.setContent(status));
-        if (this.inputType === "select") return base.addActionRowComponents(...this.createSelectMenu(disabled));
-        return base.addActionRowComponents(...this.createButtons(disabled));
+        return this.inputType === "select"
+            ? base.addActionRowComponents(...this.createSelectMenu(disabled))
+            : base.addActionRowComponents(...this.createButtons(disabled));
     }
 
     private startTurnTimer(): void {
@@ -188,33 +196,122 @@ export default class Connect4 implements IGame {
     }
 
     private async handleTurnTimeout(): Promise<void> {
-        if (this.gameOver) return;
         this.consecutiveMisses++;
 
         if (this.consecutiveMisses >= 2) {
-            this.gameOver = true;
             this.cleanup();
-            await this.message!.edit({
+            await this.interaction.editReply({
                 components: [this.buildContainer("> `⏱️` No one played — game cancelled.", this.colors.draw, true)],
                 flags: MessageFlags.IsComponentsV2,
-            }).catch(() => {});
+            });
             return;
         }
 
         this.currentPlayer = this.currentPlayer === 0 ? 1 : 0;
         const next = this.players[this.currentPlayer]!;
-        const timeoutSecs = this.turnTimeout / 1000;
 
-        await this.message!.edit({
+        await this.interaction.editReply({
             components: [
                 this.buildContainer(
-                    `> \`⏱️\` Time's up — ${this.cellEmoji(this.currentPlayer + 1)} **${next.username}**'s turn (${timeoutSecs}s)`,
+                    `> \`⏱️\` Time's up — ${this.cellEmoji(this.currentPlayer + 1)} **${next.username}**'s turn (<t:${Math.floor((Date.now() + this.turnTimeout) / 1000)}:R>)`,
                     this.colors.play
                 ),
             ],
             flags: MessageFlags.IsComponentsV2,
-        }).catch(() => {});
+        });
 
+        this.startTurnTimer();
+    }
+
+    async launch(): Promise<void> {
+        const firstPlayer = this.players[this.currentPlayer]!;
+        const firstStatus = `> ${this.cellEmoji(this.currentPlayer + 1)} **${firstPlayer.username}**'s turn (<t:${Math.floor((Date.now() + this.turnTimeout) / 1000)}:R>)`;
+
+        const message = await this.interaction.editReply({
+            components: [this.buildContainer(firstStatus, this.colors.play)],
+            flags: MessageFlags.IsComponentsV2,
+        });
+
+        this.collector = message.createMessageComponentCollector({
+            componentType: this.inputType === "select" ? ComponentType.StringSelect : ComponentType.Button,
+            time: 300_000,
+            filter: async i => {
+                if (this.players.some(p => p.id === i.user.id)) return true;
+                await this.notPlayer(i);
+                return false;
+            },
+        });
+
+        this.collector.on("collect", async i => {
+            const col = this.inputType === "select" ? Number(i.values[0]) : Number(i.customId.split("_")[1]);
+            await this.playMove(col, i);
+        });
+
+        this.collector.on("end", async (_, reason) => {
+            if (reason === "time") {
+                await this.interaction.editReply({
+                    components: [this.buildContainer("> `⏱️` Time's up.", this.colors.draw, true)],
+                    flags: MessageFlags.IsComponentsV2,
+                });
+            }
+        });
+
+        this.startTurnTimer();
+    }
+
+    private async playMove(col: number, interaction: ButtonInteraction | StringSelectMenuInteraction): Promise<void> {
+        await interaction.deferUpdate();
+
+        const player = this.players[this.currentPlayer]!;
+        if (interaction.user.id !== player.id) {
+            return void (await interaction.followUp({
+                embeds: [{ description: "> `❌` It's not your turn.", color: Colors.Red }],
+                flags: MessageFlags.Ephemeral,
+            }));
+        }
+
+        const row = this.drop(col);
+        if (row === -1) {
+            return void (await interaction.followUp({
+                embeds: [{ description: "> `❌` This column is full.", color: Colors.Red }],
+                flags: MessageFlags.Ephemeral,
+            }));
+        }
+        if (this.consecutiveMisses) this.consecutiveMisses = 0;
+
+        if (this.checkWin(row, col)) {
+            this.cleanup();
+            return void (await interaction.editReply({
+                components: [
+                    this.buildContainer(
+                        `🏆 ${this.cellEmoji(this.currentPlayer + 1)} **${player.username}** won !`,
+                        this.colors.win,
+                        true
+                    ),
+                ],
+            }));
+        }
+
+        if (this.isDraw()) {
+            this.cleanup();
+            return void (await interaction.editReply({
+                components: [this.buildContainer("> `🤝` **Draw !**", this.colors.draw, true)],
+            }));
+        }
+
+        this.currentPlayer = this.currentPlayer === 0 ? 1 : 0;
+        const next = this.players[this.currentPlayer]!;
+
+        await interaction.editReply({
+            components: [
+                this.buildContainer(
+                    `> ${this.cellEmoji(this.currentPlayer + 1)} **${next.username}**'s turn (<t:${Math.floor((Date.now() + this.turnTimeout) / 1000)}:R>)`,
+                    this.colors.play
+                ),
+            ],
+        });
+
+        this.collector!.resetTimer();
         this.startTurnTimer();
     }
 
@@ -223,131 +320,9 @@ export default class Connect4 implements IGame {
             clearTimeout(this.turnTimer);
             this.turnTimer = null;
         }
-        this.collector?.stop();
-        this.collector = null;
-    }
-
-    async launch(inviteMessage: Message | null): Promise<void> {
-        const firstPlayer = this.players[this.currentPlayer]!;
-        const timeoutSecs = this.turnTimeout / 1000;
-        const firstStatus = `> ${this.cellEmoji(this.currentPlayer + 1)} **${firstPlayer.username}**'s turn (${timeoutSecs}s)`;
-
-        if (inviteMessage) {
-            this.message = await inviteMessage.edit({
-                components: [this.buildContainer(firstStatus, this.colors.play)],
-                flags: MessageFlags.IsComponentsV2,
-            });
-        } else {
-            this.message = await this.interaction.followUp({
-                components: [this.buildContainer(firstStatus, this.colors.play)],
-                flags: MessageFlags.IsComponentsV2,
-                fetchReply: true,
-            });
+        if (this.collector) {
+            this.collector.stop("cleanup");
+            this.collector = null;
         }
-
-        const outsiderReply = (i: ButtonInteraction | StringSelectMenuInteraction) =>
-            i.followUp({
-                embeds: [{ description: "> `❌` You are not part of this game.", color: Colors.Red }],
-                flags: MessageFlags.Ephemeral,
-            });
-
-        if (this.inputType === "select") {
-            const col = this.message.createMessageComponentCollector({
-                componentType: ComponentType.StringSelect,
-                time: 300_000,
-                filter: sel => {
-                    if (this.players.some(p => p.id === sel.user.id)) return true;
-                    outsiderReply(sel);
-                    return false;
-                },
-            });
-            col.on("collect", (sel: StringSelectMenuInteraction) => this.playMove(Number(sel.values[0]), sel));
-            col.on("end", () => this.handleEnd());
-            this.collector = col;
-        } else {
-            const col = this.message.createMessageComponentCollector({
-                componentType: ComponentType.Button,
-                time: 300_000,
-                filter: btn => {
-                    if (this.players.some(p => p.id === btn.user.id)) return true;
-                    outsiderReply(btn);
-                    return false;
-                },
-            });
-            col.on("collect", (btn: ButtonInteraction) => this.playMove(Number(btn.customId.split("_")[1]), btn));
-            col.on("end", () => this.handleEnd());
-            this.collector = col;
-        }
-
-        this.startTurnTimer();
-    }
-
-    private async playMove(col: number, interaction: ButtonInteraction | StringSelectMenuInteraction): Promise<void> {
-        const player = this.players[this.currentPlayer]!;
-
-        if (interaction.user.id !== player.id) {
-            return void interaction.followUp({
-                embeds: [{ description: "> `❌` It's not your turn.", color: Colors.Red }],
-                flags: MessageFlags.Ephemeral,
-            });
-        }
-
-        const row = this.drop(col);
-        if (row === -1) {
-            return void interaction.followUp({
-                embeds: [{ description: "> `❌` This column is full.", color: Colors.Red }],
-                flags: MessageFlags.Ephemeral,
-            });
-        }
-
-        this.consecutiveMisses = 0;
-
-        if (this.checkWin(row, col)) {
-            this.gameOver = true;
-            this.cleanup();
-            return void interaction.update({
-                components: [
-                    this.buildContainer(
-                        `🏆 ${this.cellEmoji(this.currentPlayer + 1)} **${player.username}** won!`,
-                        this.colors.win,
-                        true
-                    ),
-                ],
-            });
-        }
-
-        if (this.isDraw()) {
-            this.gameOver = true;
-            this.cleanup();
-            return void interaction.update({
-                components: [this.buildContainer("> `🤝` **Draw!**", this.colors.draw, true)],
-            });
-        }
-
-        this.currentPlayer = this.currentPlayer === 0 ? 1 : 0;
-        const next = this.players[this.currentPlayer]!;
-        const timeoutSecs = this.turnTimeout / 1000;
-
-        await interaction.update({
-            components: [
-                this.buildContainer(
-                    `> ${this.cellEmoji(this.currentPlayer + 1)} **${next.username}**'s turn (${timeoutSecs}s)`,
-                    this.colors.play
-                ),
-            ],
-        });
-
-        this.startTurnTimer();
-    }
-
-    private async handleEnd(): Promise<void> {
-        if (!this.message || this.gameOver) return;
-        this.gameOver = true;
-        await this.message
-            .edit({
-                components: [this.buildContainer("> `⏱️` Time's up.", this.colors.draw, true)],
-            })
-            .catch(() => {});
-        this.cleanup();
     }
 }

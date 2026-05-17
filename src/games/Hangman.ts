@@ -40,7 +40,8 @@ export default class Hangman implements IGame {
             lose: theme.colors?.lose ?? 0x808080,
         };
         this.lifeCount = options?.lifeCount ?? 6;
-        if (this.lifeCount >= 10) throw new Error(`The parameter "lifeCount" must be lower than 10 (received: ${this.lifeCount})`);
+        if (this.lifeCount >= 10)
+            throw new Error(`The parameter "lifeCount" must be lower than 10 (received: ${this.lifeCount})`);
 
         this.title = lang.title ?? "Pendu";
         this.word = varHang.WORDS[Math.floor(Math.random() * varHang.WORDS.length)]!;
@@ -117,7 +118,11 @@ export default class Hangman implements IGame {
         await this.interaction
             .editReply({
                 components: [
-                    this.buildContainer(`> \`⏱️\` Temps écoulé — Le mot était **${this.word}**.`, this.colors.lose, true),
+                    this.buildContainer(
+                        `> \`⏱️\` Temps écoulé — Le mot était **${this.word}**.`,
+                        this.colors.lose,
+                        true
+                    ),
                 ],
             })
             .catch(() => {});

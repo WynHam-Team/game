@@ -124,26 +124,18 @@ export default class TicTacToe implements IGame {
             .addActionRowComponents(...this.createButtons(disabled));
     }
 
-    async launch(inviteMessage: Message | null): Promise<void> {
+    async launch(): Promise<void> {
         const first = this.players[this.currentPlayer]!;
         const emoji = this.currentPlayer === 0 ? this.emojis.p1 : this.emojis.p2;
         const status = `${emoji} **${first.username}**'s turn`;
 
-        if (inviteMessage) {
-            await inviteMessage.edit({
-                components: [this.buildContainer(status, this.colors.play)],
-                flags: MessageFlags.IsComponentsV2,
-            });
-            this.message = inviteMessage;
-        } else {
-            this.message = await this.interaction.followUp({
-                components: [this.buildContainer(status, this.colors.play)],
-                flags: MessageFlags.IsComponentsV2,
-                fetchReply: true,
-            });
-        }
+        const message = await this.interaction.followUp({
+            components: [this.buildContainer(status, this.colors.play)],
+            flags: MessageFlags.IsComponentsV2,
+            fetchReply: true,
+        });
 
-        const collector = this.message.createMessageComponentCollector({
+        const collector = message.createMessageComponentCollector({
             componentType: ComponentType.Button,
             time: 300_000,
             filter: btn => {
@@ -225,7 +217,7 @@ export default class TicTacToe implements IGame {
         if (this.checkWin()) {
             this.gameOver = true;
             const emoji = this.currentPlayer === 0 ? this.emojis.p1 : this.emojis.p2;
-            await this.message!.edit({
+            await this.interaction.editReply({
                 components: [this.buildContainer(`🏆 ${emoji} **${player.username}** won!`, this.colors.win, true)],
                 flags: MessageFlags.IsComponentsV2,
             });
@@ -234,7 +226,7 @@ export default class TicTacToe implements IGame {
 
         if (this.isDraw()) {
             this.gameOver = true;
-            await this.message!.edit({
+            await this.interaction.editReply({
                 components: [this.buildContainer("🤝 **Draw!**", this.colors.draw, true)],
                 flags: MessageFlags.IsComponentsV2,
             });
@@ -245,7 +237,7 @@ export default class TicTacToe implements IGame {
         const next = this.players[this.currentPlayer]!;
         const emoji = this.currentPlayer === 0 ? this.emojis.p1 : this.emojis.p2;
 
-        await this.message!.edit({
+        await this.interaction.editReply({
             components: [this.buildContainer(`${emoji} **${next.username}**'s turn`, this.colors.play)],
             flags: MessageFlags.IsComponentsV2,
         });

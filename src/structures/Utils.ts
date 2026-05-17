@@ -19,30 +19,28 @@ import {
 
 /** Invite menu that waits for the challenged player's answer before starting the game. */
 export class MenuWaitPlayer {
-    private readonly client: Client;
     private readonly interaction: RepliableInteraction;
+    private readonly players: [User, User];
     private readonly data: { title: string };
 
     /**
-     * @param client The Discord.js client.
      * @param interaction An already-deferred interaction (deferReply already called).
      * @param data Display data for the menu.
      */
-    constructor(client: Client, interaction: RepliableInteraction, data: { title: string }) {
-        this.client = client;
+    constructor(interaction: RepliableInteraction, players: [User, User], data: { title: string }) {
         this.interaction = interaction;
+        this.players = players;
         this.data = data;
     }
 
     /**
      * Sends the invite, waits for a response and automatically launches the game if accepted.
-     * @param game Game instance to launch (must implement `IGame`).
      * @param players Tuple of [challenger, challenged].
      */
-    async start(game: IGame, players: [User, User]): Promise<void> {
-        const { result, message } = await this.waitForAnswer(players[0], players[1]);
-        if (result !== "accepted" || !message) return;
-        await game.launch(message);
+    async verify(): Promise<boolean> {
+        const { result, interaction } = await this.waitForAnswer(this.players[0], this.players[1]);
+        if (result !== "accepted" || !interaction) return false;
+        return true;
     }
 
     /**
@@ -52,7 +50,7 @@ export class MenuWaitPlayer {
     async waitForAnswer(
         challenger: User,
         challenged: User
-    ): Promise<{ result: InviteResult; message: Message | null }> {
+    ): Promise<{ result: InviteResult; interaction: RepliableInteraction }> {
         const response = await this.interaction.followUp({
             components: [
                 this.buildInviteContainer(
@@ -84,8 +82,8 @@ export class MenuWaitPlayer {
             .catch(() => null);
 
         if (!btn) {
-            await response
-                .edit({
+            await this.interaction
+                .editReply({
                     components: [
                         this.buildInviteContainer(
                             challenger,
@@ -97,7 +95,7 @@ export class MenuWaitPlayer {
                     ],
                 })
                 .catch(() => {});
-            return { result: InviteResult.Timeout, message: response };
+            return { result: InviteResult.Timeout, interaction: this.interaction };
         }
 
         if (btn.customId === "c4_decline") {
@@ -112,15 +110,10 @@ export class MenuWaitPlayer {
                     ),
                 ],
             });
-            return { result: InviteResult.Declined, message: response };
+            return { result: InviteResult.Declined, interaction: this.interaction };
         }
 
-        await btn.update({
-            components: [
-                this.buildInviteContainer(challenger, challenged, "⏳ Starting the game...", Colors.Blue, true),
-            ],
-        });
-        return { result: InviteResult.Accepted, message: response };
+        return { result: InviteResult.Accepted, interaction: this.interaction };
     }
 
     private buildInviteContainer(
@@ -258,7 +251,13 @@ export function gameCheck(options: GameOptionsType) {
     }
 
     if (options.turnTimeout) {
-        if (options.turnTimeout < 15) throw new Error(`The "turnTimeout" parameter must be greater than or equal to 15 (received: ${options.turnTimeout})`);
-        if (options.turnTimeout > 360) throw new Error(`The "turnTimeout" parameter must be less than or equal to 360 (received: ${options.turnTimeout})`);
+        if (options.turnTimeout < 15)
+            throw new Error(
+                `The "turnTimeout" parameter must be greater than or equal to 15 (received: ${options.turnTimeout})`
+            );
+        if (options.turnTimeout > 360)
+            throw new Error(
+                `The "turnTimeout" parameter must be less than or equal to 360 (received: ${options.turnTimeout})`
+            );
     }
 }

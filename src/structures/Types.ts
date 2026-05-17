@@ -1,4 +1,4 @@
-import { Message, User } from "discord.js";
+import { Message, RepliableInteraction, User } from "discord.js";
 
 export interface GameManagerOptions {
     /** Enable antispam — prevents the same user from starting two games within 15 minutes. Default: `true`. */
@@ -10,7 +10,7 @@ export interface GameManagerOptions {
 }
 
 export interface IGame {
-    launch(message: Message | null): Promise<void>;
+    launch(interaction: RepliableInteraction | null): Promise<void>;
 }
 
 export enum GameNameType {

@@ -61,11 +61,10 @@ export class GameManager {
             const cacheKey = `${players[0].id}-${players[1].id}`;
             const cachedGame = this.antiSpamCache.get(cacheKey);
             if (cachedGame) {
-                await interaction.followUp({
+                return void (await interaction.followUp({
                     embeds: [{ description: `> ❌ You are already playing against this user.`, color: Colors.Red }],
                     flags: MessageFlags.Ephemeral,
-                });
-                return;
+                }));
             }
             this.antiSpamCache.set(cacheKey, interaction.id);
         }
@@ -74,26 +73,30 @@ export class GameManager {
 
         switch (gameName) {
             case GameNameType.Connect4: {
-                const opts = options as Connect4Options;
-                const game = new Connect4(interaction, opts);
                 const validate = await this.validatePlayers(interaction, players);
-                if (validate)
-                    await new MenuWaitPlayer(this.client, interaction, {
-                        title: opts.lang?.inviteTitle ?? "Connect Four Challenge",
-                    }).start(game, players);
+                if (!validate) return;
 
+                const opts = options as Connect4Options;
+                const menuWait = new MenuWaitPlayer(interaction, players, {
+                    title: opts.lang?.inviteTitle ?? "Connect Four Challenge",
+                });
+
+                if (!(await menuWait.verify())) return;
+                await new Connect4(interaction, opts).launch();
                 break;
             }
 
             case GameNameType.RPS: {
                 const opts = options as RPSOptions;
                 if (players[1].bot) {
-                    await new RPS(interaction, opts).launch(null);
+                    await new RPS(interaction, opts).launch();
                 } else {
-                    const game = new RPS(interaction, opts);
-                    await new MenuWaitPlayer(this.client, interaction, {
+                    const menuWait = new MenuWaitPlayer(interaction, players, {
                         title: opts.lang?.inviteTitle ?? "Rock Paper Scissors Challenge",
-                    }).start(game, players);
+                    });
+
+                    if (!(await menuWait.verify())) return;
+                    await new RPS(interaction, opts).launch();
                 }
                 break;
             }
@@ -103,22 +106,26 @@ export class GameManager {
                 if (players[1].bot) {
                     const diff = await new MenuSelectDifficulty(interaction).waitForAnswer(players);
                     if (!diff) break;
-                    await new TicTacToe(interaction, { ...opts, difficulty: diff.difficulty }).launch(diff.message);
+                    await new TicTacToe(interaction, { ...opts, difficulty: diff.difficulty }).launch();
                 } else {
-                    const game = new TicTacToe(interaction, opts);
-                    await new MenuWaitPlayer(this.client, interaction, {
+                    const menuWait = new MenuWaitPlayer(interaction, players, {
                         title: opts.lang?.inviteTitle ?? "Tic-Tac-Toe Challenge",
-                    }).start(game, players);
+                    });
+
+                    if (!(await menuWait.verify())) return;
+                    await new TicTacToe(interaction, opts).launch();
                 }
                 break;
             }
 
             case GameNameType.Hangman: {
                 const opts = options as HangmanOptions;
-                const game = new Hangman(interaction, opts);
-                await new MenuWaitPlayer(this.client, interaction, {
+                const waitPlayer = new MenuWaitPlayer(interaction, players, {
                     title: opts.lang?.inviteTitle ?? "Hangman Challenge",
-                }).start(game, players);
+                });
+
+                if (!(await waitPlayer.verify())) return;
+                await new Hangman(interaction, opts).launch();
                 break;
             }
 

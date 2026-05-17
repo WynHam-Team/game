@@ -40,7 +40,6 @@ export default class RPS implements IGame {
     private readonly title: string;
 
     private choices: [Choice | null, Choice | null] = [null, null];
-    private message: Message | null = null;
     private gameOver = false;
 
     constructor(interaction: RepliableInteraction, options: RPSOptions) {
@@ -63,23 +62,16 @@ export default class RPS implements IGame {
         this.title = lang.title ?? "Rock Paper Scissors";
     }
 
-    async launch(inviteMessage: Message | null): Promise<void> {
+    async launch(): Promise<void> {
         const status = `Make your choice ! `;
-        if (inviteMessage) {
-            await inviteMessage.edit({
-                components: [this.buildContainer(status, this.colors.play)],
-                flags: MessageFlags.IsComponentsV2,
-            });
-            this.message = inviteMessage;
-        } else {
-            this.message = await this.interaction.followUp({
-                components: [this.buildContainer(status, this.colors.play)],
-                flags: MessageFlags.IsComponentsV2,
-                fetchReply: true,
-            });
-        }
 
-        const collector = this.message.createMessageComponentCollector({
+        const message = await this.interaction.followUp({
+            components: [this.buildContainer(status, this.colors.play)],
+            flags: MessageFlags.IsComponentsV2,
+            fetchReply: true,
+        });
+
+        const collector = message.createMessageComponentCollector({
             componentType: ComponentType.Button,
             time: 120_000,
             filter: btn => {
@@ -97,7 +89,7 @@ export default class RPS implements IGame {
     }
 
     private async handleButton(btn: ButtonInteraction): Promise<void> {
-        if (this.gameOver) return void btn.deferUpdate();
+        await btn.deferUpdate();
 
         const idx = this.players.findIndex(p => p.id === btn.user.id) as 0 | 1;
 
@@ -129,7 +121,7 @@ export default class RPS implements IGame {
         if (this.choices[0] !== null && this.choices[1] !== null) {
             await this.resolve();
         } else {
-            await this.message!.edit({
+            await this.interaction.editReply({
                 components: [
                     this.buildContainer(
                         `✅ **${this.players[idx]!.username}** made their choice — waiting for the other player…`,
@@ -162,14 +154,14 @@ export default class RPS implements IGame {
             color = this.colors.win;
         }
 
-        await this.message!.edit({
+        await this.interaction.editReply({
             components: [this.buildContainer(status, color, true)],
             flags: MessageFlags.IsComponentsV2,
         });
     }
 
     private async handleEnd(): Promise<void> {
-        if (!this.message || this.gameOver) return;
+        if (this.gameOver) return;
         this.gameOver = true;
 
         const [c1, c2] = this.choices;
@@ -187,8 +179,8 @@ export default class RPS implements IGame {
             color = this.colors.draw;
         }
 
-        await this.message
-            .edit({
+        await this.interaction
+            .editReply({
                 components: [this.buildContainer(status, color, true)],
                 flags: MessageFlags.IsComponentsV2,
             })
