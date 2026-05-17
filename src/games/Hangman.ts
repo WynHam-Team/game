@@ -214,9 +214,7 @@ export default class Hangman implements IGame {
             await components.showModal(this.buildModalWord());
 
             // Wait up to 60s for the player to submit the modal
-            const modalSubmit = await components
-                .awaitModalSubmit({ time: 60_000 })
-                .catch(() => null);
+            const modalSubmit = await components.awaitModalSubmit({ time: 60_000 }).catch(() => null);
 
             if (!modalSubmit) return; // Player dismissed or timed out
 

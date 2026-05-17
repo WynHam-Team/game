@@ -1,6 +1,5 @@
 import type { RPSOptions, IGame } from "../structures/Types";
 import { Choice } from "../structures/Types";
-
 import {
     ActionRowBuilder,
     ButtonBuilder,
@@ -12,38 +11,92 @@ import {
     SeparatorSpacingSize,
     ButtonInteraction,
     MessageFlags,
-    Message,
     Colors,
     RepliableInteraction,
     User,
     InteractionCollector,
 } from "discord.js";
 
+/**
+ * Maps each {@link Choice} to the choice it defeats.
+ *
+ * @example
+ * BEATS[Choice.Rock] === Choice.Scissors // true
+ */
 const BEATS: Record<Choice, Choice> = {
     [Choice.Rock]: Choice.Scissors,
     [Choice.Paper]: Choice.Rock,
     [Choice.Scissors]: Choice.Paper,
 };
 
+/**
+ * Human-readable label for each {@link Choice}.
+ */
 const LABELS: Record<Choice, string> = {
     [Choice.Rock]: "Rock",
     [Choice.Paper]: "Paper",
     [Choice.Scissors]: "Scissors",
 };
 
+/** All available choices, used when randomly picking for a bot player. */
 const CHOICES: Choice[] = [Choice.Rock, Choice.Paper, Choice.Scissors];
 
+/**
+ * Rock Paper Scissors game implementation for Discord using Components V2.
+ *
+ * Supports two human players, or one human vs a bot. Both players pick
+ * simultaneously via buttons; the result is revealed once both choices
+ * are registered. Bot players have their choice assigned automatically.
+ *
+ * @implements {IGame}
+ *
+ * @example
+ * ```ts
+ * const game = new RPS(interaction, {
+ *   players: [userA, userB],
+ *   lang: { title: "Rock Paper Scissors" },
+ *   theme: {
+ *     colors: { play: 0x5865f2, win: 0xffd700, draw: 0x808080 },
+ *     emojis: { rock: "✊", paper: "🤚", scissors: "✌️" },
+ *   },
+ * });
+ * await game.launch();
+ * ```
+ */
 export default class RPS implements IGame {
+    /** The original interaction used to edit the game reply. */
     private readonly interaction: RepliableInteraction;
+
+    /** The two players participating in the game, as a fixed-size tuple. */
     private readonly players: [User, User];
+
+    /** Accent colors for each game state (playing / win / draw). */
     private readonly colors: { play: number; win: number; draw: number };
+
+    /** Emoji overrides for each choice, displayed on buttons and in the result. */
     private readonly emojis: Record<Choice, string>;
+
+    /** Title displayed at the top of the game container. */
     private readonly title: string;
 
+    /**
+     * The active button collector. Stored so it can be stopped early
+     * (e.g. after both players have chosen or on timeout).
+     */
     private collector: InteractionCollector<ButtonInteraction> | null = null;
 
+    /**
+     * The choices made by each player. `null` means the player has not
+     * chosen yet. Index 0 corresponds to `players[0]`, index 1 to `players[1]`.
+     */
     private choices: [Choice | null, Choice | null] = [null, null];
 
+    /**
+     * Creates a new Rock Paper Scissors game instance.
+     *
+     * @param interaction - The repliable interaction that initiated the game.
+     * @param options - Configuration options (players, lang, theme).
+     */
     constructor(interaction: RepliableInteraction, options: RPSOptions) {
         this.interaction = interaction;
         this.players = options.players;
@@ -64,6 +117,16 @@ export default class RPS implements IGame {
         this.title = lang.title ?? "Rock Paper Scissors";
     }
 
+    /**
+     * Starts the game by sending the initial container and attaching the collector.
+     *
+     * The collector listens for button interactions from the two registered players
+     * for up to 2 minutes. On timeout, {@link handleEnd} is called to determine
+     * the result based on who (if anyone) had already chosen.
+     *
+     * @returns A promise that resolves once the game is initialised and the
+     *          collector is active.
+     */
     async launch(): Promise<void> {
         const status = `Make your choice ! `;
         const message = await this.interaction.editReply({
@@ -77,7 +140,7 @@ export default class RPS implements IGame {
             filter: btn => {
                 if (this.players.some(p => p.id === btn.user.id)) return true;
                 btn.reply({
-                    embeds: [{ description: "> \`❌\` You are not part of this game.", color: Colors.Red }],
+                    embeds: [{ description: "> `❌` You are not part of this game.", color: Colors.Red }],
                     flags: MessageFlags.Ephemeral,
                 });
                 return false;
@@ -88,6 +151,16 @@ export default class RPS implements IGame {
         this.collector.on("end", () => this.handleEnd());
     }
 
+    /**
+     * Handles a button interaction (a player making their choice).
+     *
+     * - Ignores repeated choices from the same player.
+     * - Sends an ephemeral confirmation to the player who just chose.
+     * - If the opponent is a bot and has not chosen yet, picks a random choice for them.
+     * - Once both players have chosen, calls {@link resolve} to compute the result.
+     *
+     * @param components - The button interaction received from the collector.
+     */
     private async handleButton(components: ButtonInteraction): Promise<void> {
         await components.deferUpdate();
 
@@ -95,7 +168,7 @@ export default class RPS implements IGame {
 
         if (this.choices[idx] !== null) {
             return void components.followUp({
-                embeds: [{ description: "> \`❌\` You already made your choice !", color: Colors.Red }],
+                embeds: [{ description: "> `❌` You already made your choice !", color: Colors.Red }],
                 flags: MessageFlags.Ephemeral,
             });
         }
@@ -113,6 +186,7 @@ export default class RPS implements IGame {
             flags: MessageFlags.Ephemeral,
         });
 
+        // Auto-pick for bot opponents
         const otherIdx: 0 | 1 = idx === 0 ? 1 : 0;
         if (this.players[otherIdx]!.bot && this.choices[otherIdx] === null) {
             this.choices[otherIdx] = CHOICES[Math.floor(Math.random() * CHOICES.length)]!;
@@ -133,6 +207,13 @@ export default class RPS implements IGame {
         }
     }
 
+    /**
+     * Resolves the game once both players have made their choice.
+     *
+     * Computes the winner using the {@link BEATS} map, builds the result
+     * message, updates the reply with disabled buttons, then calls
+     * {@link cleanup} to stop the collector.
+     */
     private async resolve(): Promise<void> {
         const [c1, c2] = this.choices as [Choice, Choice];
         const [p1, p2] = this.players;
@@ -161,6 +242,13 @@ export default class RPS implements IGame {
         this.cleanup();
     }
 
+    /**
+     * Handles the collector `end` event (timeout or manual stop).
+     *
+     * Awards a default win to whichever player had already chosen, or
+     * declares a draw if neither had responded. Updates the reply with
+     * disabled buttons and calls {@link cleanup}.
+     */
     private async handleEnd(): Promise<void> {
         const [c1, c2] = this.choices;
         let status: string;
@@ -187,6 +275,18 @@ export default class RPS implements IGame {
         this.cleanup();
     }
 
+    /**
+     * Builds the game `ContainerBuilder` with the current state.
+     *
+     * Displays the title, the player matchup, a status line, and a row
+     * of three choice buttons (Rock / Paper / Scissors). Buttons are
+     * disabled when `disabled` is `true` (end state).
+     *
+     * @param status - The status line shown below the separator.
+     * @param color - Accent color for the container border.
+     * @param disabled - If `true`, all choice buttons are disabled. Defaults to `false`.
+     * @returns A fully built `ContainerBuilder`.
+     */
     private buildContainer(status: string, color: number, disabled = false): ContainerBuilder {
         const [p1, p2] = this.players;
         const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
@@ -211,6 +311,12 @@ export default class RPS implements IGame {
             .addActionRowComponents(row);
     }
 
+    /**
+     * Stops the active collector and clears the reference.
+     *
+     * Called internally when the game reaches a terminal state
+     * (win, draw, default win, or timeout). Safe to call multiple times.
+     */
     private cleanup(): void {
         if (this.collector) {
             this.collector.stop("cleanup");
