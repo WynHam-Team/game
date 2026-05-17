@@ -64,11 +64,9 @@ export default class RPS implements IGame {
 
     async launch(): Promise<void> {
         const status = `Make your choice ! `;
-
-        const message = await this.interaction.followUp({
+        const message = await this.interaction.editReply({
             components: [this.buildContainer(status, this.colors.play)],
             flags: MessageFlags.IsComponentsV2,
-            fetchReply: true,
         });
 
         const collector = message.createMessageComponentCollector({
@@ -94,7 +92,7 @@ export default class RPS implements IGame {
         const idx = this.players.findIndex(p => p.id === btn.user.id) as 0 | 1;
 
         if (this.choices[idx] !== null) {
-            return void btn.reply({
+            return void btn.followUp({
                 embeds: [{ description: "❌ You already made your choice!", color: Colors.Red }],
                 flags: MessageFlags.Ephemeral,
             });
@@ -103,7 +101,7 @@ export default class RPS implements IGame {
         const choice = btn.customId.replace("rps_", "") as Choice;
         this.choices[idx] = choice;
 
-        await btn.reply({
+        await btn.followUp({
             embeds: [
                 {
                     description: `✅ You chose **${this.emojis[choice]} ${LABELS[choice]}** — waiting for your opponent…`,

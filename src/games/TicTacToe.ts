@@ -41,7 +41,6 @@ export default class TicTacToe implements IGame {
     private readonly board = new Int8Array(9); // 0=empty, 1=P1, 2=P2
     private currentPlayer: 0 | 1;
     private winLine: readonly [number, number, number] | null = null;
-    private message: Message | null = null;
     private gameOver = false;
 
     constructor(interaction: RepliableInteraction, options: TicTacToeOptions) {
@@ -129,10 +128,9 @@ export default class TicTacToe implements IGame {
         const emoji = this.currentPlayer === 0 ? this.emojis.p1 : this.emojis.p2;
         const status = `${emoji} **${first.username}**'s turn`;
 
-        const message = await this.interaction.followUp({
+        const message = await this.interaction.editReply({
             components: [this.buildContainer(status, this.colors.play)],
             flags: MessageFlags.IsComponentsV2,
-            fetchReply: true,
         });
 
         const collector = message.createMessageComponentCollector({
@@ -177,14 +175,14 @@ export default class TicTacToe implements IGame {
         if (this.checkWin()) {
             this.gameOver = true;
             const emoji = this.currentPlayer === 0 ? this.emojis.p1 : this.emojis.p2;
-            return void btn.update({
+            return void btn.editReply({
                 components: [this.buildContainer(`🏆 ${emoji} **${player.username}** won!`, this.colors.win, true)],
             });
         }
 
         if (this.isDraw()) {
             this.gameOver = true;
-            return void btn.update({
+            return void btn.editReply({
                 components: [this.buildContainer("🤝 **Draw!**", this.colors.draw, true)],
             });
         }
@@ -193,7 +191,7 @@ export default class TicTacToe implements IGame {
         const next = this.players[this.currentPlayer]!;
         const emoji = this.currentPlayer === 0 ? this.emojis.p1 : this.emojis.p2;
 
-        await btn.update({
+        await btn.editReply({
             components: [this.buildContainer(`${emoji} **${next.username}**'s turn`, this.colors.play)],
         });
 
@@ -201,9 +199,9 @@ export default class TicTacToe implements IGame {
     }
 
     private async handleEnd(): Promise<void> {
-        if (!this.message || this.gameOver) return;
-        await this.message
-            .edit({
+        if (this.gameOver) return;
+        await this.interaction
+            .editReply({
                 components: [this.buildContainer("⏱️ Time's up.", this.colors.draw, true)],
             })
             .catch(() => {});
