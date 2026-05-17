@@ -16,12 +16,13 @@ import {
     Colors,
     RepliableInteraction,
     User,
+    InteractionCollector,
 } from "discord.js";
 
-const BEATS: Record<Choice, string> = {
-    [Choice.Rock]: "scissors",
-    [Choice.Paper]: "rock",
-    [Choice.Scissors]: "paper",
+const BEATS: Record<Choice, Choice> = {
+    [Choice.Rock]: Choice.Scissors,
+    [Choice.Paper]: Choice.Rock,
+    [Choice.Scissors]: Choice.Paper,
 };
 
 const LABELS: Record<Choice, string> = {
@@ -39,8 +40,9 @@ export default class RPS implements IGame {
     private readonly emojis: Record<Choice, string>;
     private readonly title: string;
 
+    private collector: InteractionCollector<ButtonInteraction> | null = null;
+
     private choices: [Choice | null, Choice | null] = [null, null];
-    private gameOver = false;
 
     constructor(interaction: RepliableInteraction, options: RPSOptions) {
         this.interaction = interaction;
@@ -69,42 +71,42 @@ export default class RPS implements IGame {
             flags: MessageFlags.IsComponentsV2,
         });
 
-        const collector = message.createMessageComponentCollector({
+        this.collector = message.createMessageComponentCollector({
             componentType: ComponentType.Button,
             time: 120_000,
             filter: btn => {
                 if (this.players.some(p => p.id === btn.user.id)) return true;
                 btn.reply({
-                    embeds: [{ description: "❌ You are not part of this game.", color: Colors.Red }],
+                    embeds: [{ description: "> \`❌\` You are not part of this game.", color: Colors.Red }],
                     flags: MessageFlags.Ephemeral,
                 });
                 return false;
             },
         });
 
-        collector.on("collect", (btn: ButtonInteraction) => this.handleButton(btn));
-        collector.on("end", () => this.handleEnd());
+        this.collector.on("collect", (btn: ButtonInteraction) => this.handleButton(btn));
+        this.collector.on("end", () => this.handleEnd());
     }
 
-    private async handleButton(btn: ButtonInteraction): Promise<void> {
-        await btn.deferUpdate();
+    private async handleButton(components: ButtonInteraction): Promise<void> {
+        await components.deferUpdate();
 
-        const idx = this.players.findIndex(p => p.id === btn.user.id) as 0 | 1;
+        const idx = this.players.findIndex(p => p.id === components.user.id) as 0 | 1;
 
         if (this.choices[idx] !== null) {
-            return void btn.followUp({
-                embeds: [{ description: "❌ You already made your choice!", color: Colors.Red }],
+            return void components.followUp({
+                embeds: [{ description: "> \`❌\` You already made your choice !", color: Colors.Red }],
                 flags: MessageFlags.Ephemeral,
             });
         }
 
-        const choice = btn.customId.replace("rps_", "") as Choice;
+        const choice = components.customId.split("_")[1] as Choice;
         this.choices[idx] = choice;
 
-        await btn.followUp({
+        await components.followUp({
             embeds: [
                 {
-                    description: `✅ You chose **${this.emojis[choice]} ${LABELS[choice]}** — waiting for your opponent…`,
+                    description: `> \`✅\` **You chose ${this.emojis[choice]} ${LABELS[choice]}** — waiting for your opponent…`,
                     color: this.colors.play,
                 },
             ],
@@ -132,7 +134,6 @@ export default class RPS implements IGame {
     }
 
     private async resolve(): Promise<void> {
-        this.gameOver = true;
         const [c1, c2] = this.choices as [Choice, Choice];
         const [p1, p2] = this.players;
 
@@ -156,12 +157,11 @@ export default class RPS implements IGame {
             components: [this.buildContainer(status, color, true)],
             flags: MessageFlags.IsComponentsV2,
         });
+
+        this.cleanup();
     }
 
     private async handleEnd(): Promise<void> {
-        if (this.gameOver) return;
-        this.gameOver = true;
-
         const [c1, c2] = this.choices;
         let status: string;
         let color: number;
@@ -183,6 +183,8 @@ export default class RPS implements IGame {
                 flags: MessageFlags.IsComponentsV2,
             })
             .catch(() => {});
+
+        this.cleanup();
     }
 
     private buildContainer(status: string, color: number, disabled = false): ContainerBuilder {
@@ -207,5 +209,12 @@ export default class RPS implements IGame {
             .addSeparatorComponents(new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small))
             .addTextDisplayComponents(new TextDisplayBuilder().setContent(status))
             .addActionRowComponents(row);
+    }
+
+    private cleanup(): void {
+        if (this.collector) {
+            this.collector.stop("cleanup");
+            this.collector = null;
+        }
     }
 }

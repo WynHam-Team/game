@@ -13,7 +13,6 @@ import {
     User,
     ButtonInteraction,
     MessageFlags,
-    Message,
     Colors,
     RepliableInteraction,
     InteractionCollector,
@@ -242,9 +241,12 @@ export default class Connect4 implements IGame {
             },
         });
 
-        this.collector.on("collect", async i => {
-            const col = this.inputType === "select" ? Number(i.values[0]) : Number(i.customId.split("_")[1]);
-            await this.playMove(col, i);
+        this.collector.on("collect", async interactionButton => {
+            const col =
+                this.inputType === "select"
+                    ? Number(interactionButton.values[0])
+                    : Number(interactionButton.customId.split("_")[1]);
+            await this.playMove(col, interactionButton);
         });
 
         this.collector.on("end", async (_, reason) => {

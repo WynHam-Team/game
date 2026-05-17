@@ -13,6 +13,7 @@ import {
     Colors,
     RepliableInteraction,
     User,
+    InteractionCollector,
 } from "discord.js";
 
 export default class Hangman implements IGame {
@@ -27,7 +28,8 @@ export default class Hangman implements IGame {
     private readonly word: string;
     private readonly guessed = new Set<string>();
     private wrongCount = 0;
-    private gameOver = false;
+
+    private collector: InteractionCollector<any> | null = null;
 
     constructor(interaction: RepliableInteraction, options: HangmanOptions) {
         this.interaction = interaction;
@@ -53,24 +55,23 @@ export default class Hangman implements IGame {
         return varHang.HANGMAN_STAGES[Math.min(index, 9)]!;
     }
 
-    private async handleSelect(interaction: StringSelectMenuInteraction): Promise<void> {
-        if (this.gameOver) return void interaction.deferUpdate();
+    private async handleSelect(components: StringSelectMenuInteraction): Promise<void> {
+        await components.deferUpdate();
 
         const player = this.players[this.currentPlayer]!;
-        if (interaction.user.id !== player.id) {
-            return void interaction.reply({
-                embeds: [{ description: "❌ Ce n'est pas ton tour.", color: Colors.Red }],
+        if (components.user.id !== player.id) {
+            return void components.followUp({
+                embeds: [{ description: "> \`❌\` Ce n'est pas ton tour.", color: Colors.Red }],
                 flags: MessageFlags.Ephemeral,
             });
         }
 
-        const letter = interaction.values[0]!.toUpperCase();
-
+        const letter = components.values[0]!.toUpperCase();
         if (this.guessed.has(letter)) {
-            await interaction.reply({
+            await components.followUp({
                 embeds: [
                     {
-                        description: `❌ Tu as déjà proposé la lettre **${letter}**.`,
+                        description: `> \`❌\` Tu as déjà proposé la lettre **${letter}**.`,
                         color: Colors.Red,
                     },
                 ],
@@ -84,8 +85,7 @@ export default class Hangman implements IGame {
 
         const wordKnown = this.word.split("").every(l => this.guessed.has(l));
         if (wordKnown) {
-            this.gameOver = true;
-            return void interaction.update({
+            await this.interaction.editReply({
                 components: [
                     this.buildContainer(
                         `> \`🎉\` **Bravo ${player.username}** ! Le mot était **${this.word}**.`,
@@ -94,38 +94,26 @@ export default class Hangman implements IGame {
                     ),
                 ],
             });
+            this.cleanup();
+            return;
         }
 
-        if (this.wrongCount >= (this.lifeCount ?? 6)) {
-            this.gameOver = true;
-            return void interaction.update({
+        if (this.wrongCount >= this.lifeCount) {
+            await this.interaction.editReply({
                 components: [
                     this.buildContainer(`> \`💀\` **Perdu !** Le mot était **${this.word}**.`, this.colors.lose, true),
                 ],
             });
+            this.cleanup();
+            return;
         }
 
         this.currentPlayer = this.currentPlayer === 0 ? 1 : 0;
         const next = this.players[this.currentPlayer]!;
 
-        await interaction.update({
+        await this.interaction.editReply({
             components: [this.buildContainer(`Tour de **${next.username}** — Bonne chance !`)],
         });
-    }
-
-    private async handleEnd(): Promise<void> {
-        if (!this.interaction || this.gameOver) return;
-        await this.interaction
-            .editReply({
-                components: [
-                    this.buildContainer(
-                        `> \`⏱️\` Temps écoulé — Le mot était **${this.word}**.`,
-                        this.colors.lose,
-                        true
-                    ),
-                ],
-            })
-            .catch(() => {});
     }
 
     private buildContainer(status: string, color?: number, disabled = false): ContainerBuilder {
@@ -184,7 +172,7 @@ export default class Hangman implements IGame {
             flags: MessageFlags.IsComponentsV2,
         });
 
-        const collector = message.createMessageComponentCollector({
+        this.collector = message.createMessageComponentCollector({
             componentType: ComponentType.StringSelect,
             time: 300_000,
             filter: sel => {
@@ -197,7 +185,28 @@ export default class Hangman implements IGame {
             },
         });
 
-        collector.on("collect", (sel: StringSelectMenuInteraction) => this.handleSelect(sel));
-        collector.on("end", () => this.handleEnd());
+        this.collector.on("collect", (sel: StringSelectMenuInteraction) => this.handleSelect(sel));
+        this.collector.on("end", async (_, reason) => {
+            if (reason === "time") {
+                await this.interaction
+                    .editReply({
+                        components: [
+                            this.buildContainer(
+                                `> \`⏱️\` Temps écoulé — Le mot était **${this.word}**.`,
+                                this.colors.lose,
+                                true
+                            ),
+                        ],
+                    })
+                    .catch(() => {});
+            }
+        });
+    }
+
+    private cleanup(): void {
+        if (this.collector) {
+            this.collector.stop("cleanup");
+            this.collector = null;
+        }
     }
 }
