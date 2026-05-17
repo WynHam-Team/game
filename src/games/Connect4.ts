@@ -195,7 +195,7 @@ export default class Connect4 implements IGame {
             this.gameOver = true;
             this.cleanup();
             await this.message!.edit({
-                components: [this.buildContainer("`⏱️` No one played — game cancelled.", this.colors.draw, true)],
+                components: [this.buildContainer("> `⏱️` No one played — game cancelled.", this.colors.draw, true)],
                 flags: MessageFlags.IsComponentsV2,
             }).catch(() => {});
             return;
@@ -208,7 +208,7 @@ export default class Connect4 implements IGame {
         await this.message!.edit({
             components: [
                 this.buildContainer(
-                    `\`⏱️\` Time's up — ${this.cellEmoji(this.currentPlayer + 1)} **${next.username}**'s turn (${timeoutSecs}s)`,
+                    `> \`⏱️\` Time's up — ${this.cellEmoji(this.currentPlayer + 1)} **${next.username}**'s turn (${timeoutSecs}s)`,
                     this.colors.play
                 ),
             ],
@@ -230,14 +230,13 @@ export default class Connect4 implements IGame {
     async launch(inviteMessage: Message | null): Promise<void> {
         const firstPlayer = this.players[this.currentPlayer]!;
         const timeoutSecs = this.turnTimeout / 1000;
-        const firstStatus = `${this.cellEmoji(this.currentPlayer + 1)} **${firstPlayer.username}**'s turn (${timeoutSecs}s)`;
+        const firstStatus = `> ${this.cellEmoji(this.currentPlayer + 1)} **${firstPlayer.username}**'s turn (${timeoutSecs}s)`;
 
         if (inviteMessage) {
-            await inviteMessage.edit({
+            this.message = await inviteMessage.edit({
                 components: [this.buildContainer(firstStatus, this.colors.play)],
                 flags: MessageFlags.IsComponentsV2,
             });
-            this.message = inviteMessage;
         } else {
             this.message = await this.interaction.followUp({
                 components: [this.buildContainer(firstStatus, this.colors.play)],
@@ -248,7 +247,7 @@ export default class Connect4 implements IGame {
 
         const outsiderReply = (i: ButtonInteraction | StringSelectMenuInteraction) =>
             i.followUp({
-                embeds: [{ description: "`❌` You are not part of this game.", color: Colors.Red }],
+                embeds: [{ description: "> `❌` You are not part of this game.", color: Colors.Red }],
                 flags: MessageFlags.Ephemeral,
             });
 
@@ -288,7 +287,7 @@ export default class Connect4 implements IGame {
 
         if (interaction.user.id !== player.id) {
             return void interaction.followUp({
-                embeds: [{ description: "`❌` It's not your turn.", color: Colors.Red }],
+                embeds: [{ description: "> `❌` It's not your turn.", color: Colors.Red }],
                 flags: MessageFlags.Ephemeral,
             });
         }
@@ -296,7 +295,7 @@ export default class Connect4 implements IGame {
         const row = this.drop(col);
         if (row === -1) {
             return void interaction.followUp({
-                embeds: [{ description: "`❌` This column is full.", color: Colors.Red }],
+                embeds: [{ description: "> `❌` This column is full.", color: Colors.Red }],
                 flags: MessageFlags.Ephemeral,
             });
         }
@@ -321,7 +320,7 @@ export default class Connect4 implements IGame {
             this.gameOver = true;
             this.cleanup();
             return void interaction.update({
-                components: [this.buildContainer("🤝 **Draw!**", this.colors.draw, true)],
+                components: [this.buildContainer("> `🤝` **Draw!**", this.colors.draw, true)],
             });
         }
 
@@ -332,7 +331,7 @@ export default class Connect4 implements IGame {
         await interaction.update({
             components: [
                 this.buildContainer(
-                    `${this.cellEmoji(this.currentPlayer + 1)} **${next.username}**'s turn (${timeoutSecs}s)`,
+                    `> ${this.cellEmoji(this.currentPlayer + 1)} **${next.username}**'s turn (${timeoutSecs}s)`,
                     this.colors.play
                 ),
             ],
@@ -346,7 +345,7 @@ export default class Connect4 implements IGame {
         this.gameOver = true;
         await this.message
             .edit({
-                components: [this.buildContainer("⏱️ Time's up.", this.colors.draw, true)],
+                components: [this.buildContainer("> `⏱️` Time's up.", this.colors.draw, true)],
             })
             .catch(() => {});
         this.cleanup();

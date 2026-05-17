@@ -8,7 +8,7 @@ import {
 } from "./Types";
 import { Client, Colors, Interaction, MessageFlags, User } from "discord.js";
 import { Connect4, RPS, TicTacToe, Hangman } from "../games";
-import { MenuSelectDifficulty, MenuWaitPlayer } from "./Utils";
+import { MenuSelectDifficulty, MenuWaitPlayer, gameCheck } from "./Utils";
 import { LRUCache } from "lru-cache";
 
 export class GameManager {
@@ -70,17 +70,19 @@ export class GameManager {
             this.antiSpamCache.set(cacheKey, interaction.id);
         }
 
+        gameCheck(options);
+
         switch (gameName) {
             case GameNameType.Connect4: {
                 const opts = options as Connect4Options;
                 const game = new Connect4(interaction, opts);
-                const bot = await this.validatePlayers(interaction, players);
-                if (bot)
+                const validate = await this.validatePlayers(interaction, players);
+                if (validate)
                     await new MenuWaitPlayer(this.client, interaction, {
                         title: opts.lang?.inviteTitle ?? "Connect Four Challenge",
                     }).start(game, players);
 
-                return;
+                break;
             }
 
             case GameNameType.RPS: {
@@ -93,14 +95,14 @@ export class GameManager {
                         title: opts.lang?.inviteTitle ?? "Rock Paper Scissors Challenge",
                     }).start(game, players);
                 }
-                return;
+                break;
             }
 
             case GameNameType.TicTacToe: {
                 const opts = options as TicTacToeOptions;
                 if (players[1].bot) {
                     const diff = await new MenuSelectDifficulty(interaction).waitForAnswer(players);
-                    if (!diff) return;
+                    if (!diff) break;
                     await new TicTacToe(interaction, { ...opts, difficulty: diff.difficulty }).launch(diff.message);
                 } else {
                     const game = new TicTacToe(interaction, opts);
@@ -108,7 +110,7 @@ export class GameManager {
                         title: opts.lang?.inviteTitle ?? "Tic-Tac-Toe Challenge",
                     }).start(game, players);
                 }
-                return;
+                break;
             }
 
             case GameNameType.Hangman: {
@@ -117,11 +119,11 @@ export class GameManager {
                 await new MenuWaitPlayer(this.client, interaction, {
                     title: opts.lang?.inviteTitle ?? "Hangman Challenge",
                 }).start(game, players);
-                return;
+                break;
             }
 
             default:
-                throw new Error("Game not found.");
+                break;
         }
     }
 

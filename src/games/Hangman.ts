@@ -39,19 +39,19 @@ export default class Hangman implements IGame {
             win: theme.colors?.win ?? 0xffd700,
             lose: theme.colors?.lose ?? 0x808080,
         };
-        this.lifeCount = options.param?.lifeCount ?? 6;
+        this.lifeCount = options?.lifeCount ?? 6;
+        if (this.lifeCount >= 10) throw new Error(`The parameter "lifeCount" must be lower than 10 (received: ${this.lifeCount})`);
+
         this.title = lang.title ?? "Pendu";
         this.word = varHang.WORDS[Math.floor(Math.random() * varHang.WORDS.length)]!;
-
-        if (this.lifeCount >= 10) {
-            throw new Error(`The parameter "lifeCount" must be lower than 10 (received: ${this.lifeCount})`);
-        }
     }
+
     private getStage(): string {
         const startStage = Math.max(0, 9 - this.lifeCount);
         const index = startStage + this.wrongCount;
         return varHang.HANGMAN_STAGES[Math.min(index, 9)]!;
     }
+
     private async handleSelect(interaction: StringSelectMenuInteraction): Promise<void> {
         if (this.gameOver) return void interaction.deferUpdate();
 
@@ -79,17 +79,15 @@ export default class Hangman implements IGame {
         }
 
         this.guessed.add(letter);
-
         if (!this.word.includes(letter)) this.wrongCount++;
 
         const wordKnown = this.word.split("").every(l => this.guessed.has(l));
-
         if (wordKnown) {
             this.gameOver = true;
             return void interaction.update({
                 components: [
                     this.buildContainer(
-                        `🎉 **Bravo ${player.username}** ! Le mot était **${this.word}**.`,
+                        `> \`🎉\` **Bravo ${player.username}** ! Le mot était **${this.word}**.`,
                         this.colors.win,
                         true
                     ),
@@ -101,7 +99,7 @@ export default class Hangman implements IGame {
             this.gameOver = true;
             return void interaction.update({
                 components: [
-                    this.buildContainer(`💀 **Perdu !** Le mot était **${this.word}**.`, this.colors.lose, true),
+                    this.buildContainer(`> \`💀\` **Perdu !** Le mot était **${this.word}**.`, this.colors.lose, true),
                 ],
             });
         }
@@ -119,7 +117,7 @@ export default class Hangman implements IGame {
         await this.interaction
             .editReply({
                 components: [
-                    this.buildContainer(`⏱️ Temps écoulé — Le mot était **${this.word}**.`, this.colors.lose, true),
+                    this.buildContainer(`> \`⏱️\` Temps écoulé — Le mot était **${this.word}**.`, this.colors.lose, true),
                 ],
             })
             .catch(() => {});
@@ -187,7 +185,7 @@ export default class Hangman implements IGame {
             filter: sel => {
                 if (this.players.some(p => p.id === sel.user.id)) return true;
                 sel.reply({
-                    embeds: [{ description: "`❌` Ce n'est pas ta partie.", color: Colors.Red }],
+                    embeds: [{ description: "> \`❌\` Ce n'est pas ta partie.", color: Colors.Red }],
                     flags: MessageFlags.Ephemeral,
                 });
                 return false;

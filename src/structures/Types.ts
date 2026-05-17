@@ -40,9 +40,12 @@ export enum Choice {
 }
 
 export interface Connect4Options {
+    /** Array of the 2 players. */
     players: [User, User];
     /** Max turn duration in seconds. Default: `30` seconds. */
     turnTimeout?: number;
+    /** Bot difficulty — only used if player 2 is a bot. Default: `Hard`. */
+    difficulty?: BotDifficulty;
     /** Theme settings. */
     theme?: {
         /** Colors for the game board. */
@@ -75,11 +78,16 @@ export interface Connect4Options {
         /** Title displayed in the invite message. Default: `"Connect Four Challenge"` */
         inviteTitle?: string;
     };
-    difficulty?: BotDifficulty;
 }
 
 export interface RPSOptions {
+    /** Array of the 2 players. */
     players: [User, User];
+    /** Max turn duration in seconds. Default: `30` seconds. */
+    turnTimeout?: number;
+    /** Bot difficulty — only used if player 2 is a bot. Default: `Hard`. */
+    difficulty?: BotDifficulty;
+    /** Theme settings. */
     theme?: {
         colors?: {
             /** Color during the game. Default: `0x5865f2` */
@@ -97,6 +105,8 @@ export interface RPSOptions {
             /** Default: `✌️` */
             scissors?: string;
         };
+        /** Input mode. "buttons" (default) or "select" dropdown. */
+        inputType?: "buttons" | "select";
     };
     lang?: {
         /** Title displayed on the game board. Default: `"Rock Paper Scissors"` */
@@ -107,7 +117,13 @@ export interface RPSOptions {
 }
 
 export interface TicTacToeOptions {
+    /** Array of the 2 players. */
     players: [User, User];
+    /** Max turn duration in seconds. Default: `30` seconds. */
+    turnTimeout?: number;
+    /** Bot difficulty — only used if player 2 is a bot. Default: `Hard`. */
+    difficulty?: BotDifficulty;
+    /** Theme settings. */
     theme?: {
         colors?: {
             /** Color during the game. Default: `0x5865f2` */
@@ -132,13 +148,16 @@ export interface TicTacToeOptions {
         /** Title displayed in the invite message. Default: `"Tic-Tac-Toe Challenge"` */
         inviteTitle?: string;
     };
-    /** Bot difficulty — only used if player 2 is a bot. Default: `Hard`. */
-    difficulty?: BotDifficulty;
 }
-type lifeCount = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
+
 export interface HangmanOptions {
+    /** Array of the 2 players. */
     players: [User, User];
+    /** Max turn duration in seconds. Default: `30` seconds. */
     turnTimeout?: number;
+    /** Number of lives. Default: `6`. */
+    lifeCount?: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
+    /** Theme settings. */
     theme?: {
         colors?: {
             /** Color during the game. Default: `0x5865f2` */
@@ -155,7 +174,6 @@ export interface HangmanOptions {
         /** Title displayed in the invite message. Default: `"Hangman Challenge"` */
         inviteTitle?: string;
     };
-    param?: {
-        lifeCount?: lifeCount;
-    };
 }
+
+export type GameOptionsType = Connect4Options | RPSOptions | TicTacToeOptions | HangmanOptions;
