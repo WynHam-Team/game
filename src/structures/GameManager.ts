@@ -6,15 +6,18 @@ import {
     GameManagerOptions,
     GameNameType,
 } from "./Types";
-import { Client, Colors, Interaction, MessageFlags, User } from "discord.js";
+import { Client, Colors, Interaction, Locale, MessageFlags, User } from "discord.js";
 import { Connect4, RPS, TicTacToe, Hangman } from "../games";
 import { MenuSelectDifficulty, MenuWaitPlayer, gameCheck } from "./Utils";
 import { LRUCache } from "lru-cache";
+import { enUS, locales } from "../locales";
+import type { GameLocale } from "../locales";
 
 export class GameManager {
     readonly client: Client;
     readonly options: GameManagerOptions;
     private antiSpamCache?: LRUCache<string, string>;
+    private readonly defaultLocaleKey?: Locale;
 
     /**
      * @param client Your bot's Discord.js client.
@@ -22,13 +25,13 @@ export class GameManager {
      */
     constructor(client: Client, options: GameManagerOptions) {
         this.client = client;
-        this.options = {
-            antiSpam: {
-                enable: options.antiSpam.enable,
-                cooldown: options.antiSpam.cooldown,
-                maxEntriesCache: options.antiSpam.maxEntriesCache,
-            },
+        const antiSpam = {
+            enable: options.antiSpam.enable,
+            cooldown: options.antiSpam.cooldown,
+            maxEntriesCache: options.antiSpam.maxEntriesCache,
         };
+        this.options = options.locale !== undefined ? { antiSpam, locale: options.locale } : { antiSpam };
+        if (options.locale !== undefined) this.defaultLocaleKey = options.locale;
         if (this.options.antiSpam.enable) {
             this.antiSpamCache = new LRUCache<string, string>({
                 max: this.options.antiSpam.maxEntriesCache,
@@ -56,13 +59,21 @@ export class GameManager {
         if (!interaction.isRepliable()) throw new Error("Interaction is not repliable.");
         if (!interaction.deferred && !interaction.replied) await interaction.deferReply();
 
+        // Resolve: game-level locale > manager default > enUS
+        const localeKey = options.locale ?? this.defaultLocaleKey;
+        const gameLocale: GameLocale = localeKey !== undefined ? (locales[localeKey] ?? enUS) : enUS;
+
+        // Inject resolved locale key into opts so games pick it up
+        const injectLocale = <T extends object>(opts: T): T =>
+            localeKey !== undefined ? { ...opts, locale: localeKey } : opts;
+
         const { players } = options;
         if (this.options.antiSpam.enable && this.antiSpamCache) {
-            const cacheKey = `${players[0].id}-${players[1].id}`;
+            const cacheKey = `${[players[0].id, players[1].id].sort().join("-")}`;
             const cachedGame = this.antiSpamCache.get(cacheKey);
             if (cachedGame) {
                 return void (await interaction.followUp({
-                    embeds: [{ description: `> ❌ You are already playing against this user.`, color: Colors.Red }],
+                    embeds: [{ description: gameLocale.manager.alreadyPlaying, color: Colors.Red }],
                     flags: MessageFlags.Ephemeral,
                 }));
             }
@@ -73,13 +84,18 @@ export class GameManager {
 
         switch (gameName) {
             case GameNameType.Connect4: {
-                const validate = await this.validatePlayers(interaction, players);
+                const validate = await this.validatePlayers(interaction, players, gameLocale);
                 if (!validate) return;
 
-                const opts = options as Connect4Options;
-                const menuWait = new MenuWaitPlayer(interaction, players, {
-                    title: opts.lang?.inviteTitle ?? "Connect Four Challenge",
-                });
+                const opts = injectLocale(options as Connect4Options);
+                const menuWait = new MenuWaitPlayer(
+                    interaction,
+                    players,
+                    {
+                        title: opts.lang?.inviteTitle ?? gameLocale.connect4.inviteTitle,
+                    },
+                    gameLocale.invite
+                );
 
                 if (!(await menuWait.verify())) return;
                 await new Connect4(interaction, opts).launch();
@@ -87,13 +103,18 @@ export class GameManager {
             }
 
             case GameNameType.RPS: {
-                const opts = options as RPSOptions;
+                const opts = injectLocale(options as RPSOptions);
                 if (players[1].bot) {
                     await new RPS(interaction, opts).launch();
                 } else {
-                    const menuWait = new MenuWaitPlayer(interaction, players, {
-                        title: opts.lang?.inviteTitle ?? "Rock Paper Scissors Challenge",
-                    });
+                    const menuWait = new MenuWaitPlayer(
+                        interaction,
+                        players,
+                        {
+                            title: opts.lang?.inviteTitle ?? gameLocale.rps.inviteTitle,
+                        },
+                        gameLocale.invite
+                    );
 
                     if (!(await menuWait.verify())) return;
                     await new RPS(interaction, opts).launch();
@@ -102,15 +123,22 @@ export class GameManager {
             }
 
             case GameNameType.TicTacToe: {
-                const opts = options as TicTacToeOptions;
+                const opts = injectLocale(options as TicTacToeOptions);
                 if (players[1].bot) {
-                    const diff = await new MenuSelectDifficulty(interaction).waitForAnswer(players);
+                    const diff = await new MenuSelectDifficulty(interaction, gameLocale.difficulty).waitForAnswer(
+                        players
+                    );
                     if (!diff) break;
                     await new TicTacToe(interaction, { ...opts, difficulty: diff.difficulty }).launch();
                 } else {
-                    const menuWait = new MenuWaitPlayer(interaction, players, {
-                        title: opts.lang?.inviteTitle ?? "Tic-Tac-Toe Challenge",
-                    });
+                    const menuWait = new MenuWaitPlayer(
+                        interaction,
+                        players,
+                        {
+                            title: opts.lang?.inviteTitle ?? gameLocale.tictactoe.inviteTitle,
+                        },
+                        gameLocale.invite
+                    );
 
                     if (!(await menuWait.verify())) return;
                     await new TicTacToe(interaction, opts).launch();
@@ -119,10 +147,15 @@ export class GameManager {
             }
 
             case GameNameType.Hangman: {
-                const opts = options as HangmanOptions;
-                const waitPlayer = new MenuWaitPlayer(interaction, players, {
-                    title: opts.lang?.inviteTitle ?? "Hangman Challenge",
-                });
+                const opts = injectLocale(options as HangmanOptions);
+                const waitPlayer = new MenuWaitPlayer(
+                    interaction,
+                    players,
+                    {
+                        title: opts.lang?.inviteTitle ?? gameLocale.hangman.inviteTitle,
+                    },
+                    gameLocale.invite
+                );
 
                 if (!(await waitPlayer.verify())) return;
                 await new Hangman(interaction, opts).launch();
@@ -135,12 +168,16 @@ export class GameManager {
     }
 
     /** Checks that players are valid (not the same user, not a bot as challenger). */
-    private async validatePlayers(interaction: Interaction, players: [User, User]): Promise<boolean> {
+    private async validatePlayers(
+        interaction: Interaction,
+        players: [User, User],
+        locale: GameLocale
+    ): Promise<boolean> {
         if (!interaction.isRepliable()) return false;
 
         if (players[0].id === players[1].id) {
             await interaction.followUp({
-                embeds: [{ description: "> `❌` You cannot play against yourself.", color: Colors.Red }],
+                embeds: [{ description: locale.manager.selfPlay, color: Colors.Red }],
                 flags: MessageFlags.Ephemeral,
             });
             return false;
@@ -148,7 +185,7 @@ export class GameManager {
 
         if (players[1].bot || players[0].bot) {
             await interaction.followUp({
-                embeds: [{ description: "> `❌` You cannot play with bot.", color: Colors.Red }],
+                embeds: [{ description: locale.manager.cantPlayWithBot, color: Colors.Red }],
                 flags: MessageFlags.Ephemeral,
             });
             return false;

@@ -1,4 +1,6 @@
 import { BotDifficulty, GameOptionsType, InviteResult, type IGame } from "./Types";
+import type { InviteLocale, DifficultyLocale } from "../locales/types";
+import { enUS } from "../locales";
 
 import {
     Client,
@@ -22,20 +24,28 @@ export class MenuWaitPlayer {
     private readonly interaction: RepliableInteraction;
     private readonly players: [User, User];
     private readonly data: { title: string };
+    private readonly locale: InviteLocale;
 
     /**
      * @param interaction An already-deferred interaction (deferReply already called).
+     * @param players Tuple of [challenger, challenged].
      * @param data Display data for the menu.
+     * @param locale Invite locale strings. Default: `enUS.invite`.
      */
-    constructor(interaction: RepliableInteraction, players: [User, User], data: { title: string }) {
+    constructor(
+        interaction: RepliableInteraction,
+        players: [User, User],
+        data: { title: string },
+        locale: InviteLocale = enUS.invite
+    ) {
         this.interaction = interaction;
         this.players = players;
         this.data = data;
+        this.locale = locale;
     }
 
     /**
      * Sends the invite, waits for a response and automatically launches the game if accepted.
-     * @param players Tuple of [challenger, challenged].
      */
     async verify(): Promise<boolean> {
         const { result, interaction } = await this.waitForAnswer(this.players[0], this.players[1]);
@@ -56,7 +66,7 @@ export class MenuWaitPlayer {
                 this.buildInviteContainer(
                     challenger,
                     challenged,
-                    `<@${challenged.id}>, do you accept the challenge ?`,
+                    this.locale.question(`<@${challenged.id}>`),
                     Colors.Green
                 ),
             ],
@@ -71,7 +81,7 @@ export class MenuWaitPlayer {
                 filter: b => {
                     if (b.user.id !== challenged.id) {
                         b.reply({
-                            content: "❌ This challenge is not for you.",
+                            content: this.locale.notYourChallenge,
                             flags: MessageFlags.Ephemeral,
                         });
                         return false;
@@ -88,7 +98,7 @@ export class MenuWaitPlayer {
                         this.buildInviteContainer(
                             challenger,
                             challenged,
-                            `⏱️ **${challenged.username}** did not respond to the challenge.`,
+                            `⏱️ ${this.locale.timeout(challenged.username)}`,
                             Colors.Red,
                             true
                         ),
@@ -104,7 +114,7 @@ export class MenuWaitPlayer {
                     this.buildInviteContainer(
                         challenger,
                         challenged,
-                        `**${challenged.username}** declined the challenge.`,
+                        this.locale.declined(challenged.username),
                         Colors.Red,
                         true
                     ),
@@ -136,13 +146,13 @@ export class MenuWaitPlayer {
                 new ActionRowBuilder<ButtonBuilder>().addComponents(
                     new ButtonBuilder()
                         .setCustomId("c4_accept")
-                        .setLabel("Accept")
+                        .setLabel(this.locale.accept)
                         .setEmoji("✅")
                         .setStyle(ButtonStyle.Success)
                         .setDisabled(disabled),
                     new ButtonBuilder()
                         .setCustomId("c4_decline")
-                        .setLabel("Decline")
+                        .setLabel(this.locale.decline)
                         .setEmoji("❌")
                         .setStyle(ButtonStyle.Danger)
                         .setDisabled(disabled)
@@ -155,24 +165,32 @@ const COLOR_DEFAULT = 0x5865f2;
 const COLOR_TIMEOUT = 0x808080;
 
 const BUTTONS = [
-    { id: "diff_easy", label: "Easy", emoji: "😴", style: ButtonStyle.Success, value: BotDifficulty.Easy },
-    { id: "diff_normal", label: "Normal", emoji: "😐", style: ButtonStyle.Primary, value: BotDifficulty.Normal },
-    { id: "diff_hard", label: "Hard", emoji: "😤", style: ButtonStyle.Secondary, value: BotDifficulty.Hard },
+    { id: "diff_easy", emoji: "😴", style: ButtonStyle.Success, value: BotDifficulty.Easy, key: "easy" as const },
+    { id: "diff_normal", emoji: "😐", style: ButtonStyle.Primary, value: BotDifficulty.Normal, key: "normal" as const },
+    { id: "diff_hard", emoji: "😤", style: ButtonStyle.Secondary, value: BotDifficulty.Hard, key: "hard" as const },
     {
         id: "diff_impossible",
-        label: "Impossible",
         emoji: "💀",
         style: ButtonStyle.Danger,
         value: BotDifficulty.Impossible,
+        key: "impossible" as const,
     },
 ] as const;
 
 /** Difficulty selection menu, shown only when playing against a bot. */
 export class MenuSelectDifficulty {
+    private readonly locale: DifficultyLocale;
+
     /**
      * @param interaction An already-deferred interaction (deferReply already called).
+     * @param locale Difficulty locale strings. Default: `enUS.difficulty`.
      */
-    constructor(private readonly interaction: RepliableInteraction) {}
+    constructor(
+        private readonly interaction: RepliableInteraction,
+        locale: DifficultyLocale = enUS.difficulty
+    ) {
+        this.locale = locale;
+    }
 
     /**
      * Displays the selection menu and waits for the challenger's choice.
@@ -193,7 +211,7 @@ export class MenuSelectDifficulty {
                 filter: b => {
                     if (b.user.id !== players[0].id) {
                         b.reply({
-                            content: "❌ This choice is not for you.",
+                            content: this.locale.notYourChoice,
                             flags: MessageFlags.Ephemeral,
                         });
                         return false;
@@ -205,7 +223,7 @@ export class MenuSelectDifficulty {
 
         if (!btn) {
             await response
-                .edit({ components: [this.buildContainer(true, "⏱️ Selection expired.", COLOR_TIMEOUT)] })
+                .edit({ components: [this.buildContainer(true, this.locale.expired, COLOR_TIMEOUT)] })
                 .catch(() => {});
             return null;
         }
@@ -213,8 +231,9 @@ export class MenuSelectDifficulty {
         const found = BUTTONS.find(b => b.id === btn.customId);
         if (!found) return null;
 
+        const label = this.locale[found.key];
         await btn.update({
-            components: [this.buildContainer(true, `⏳ Starting in **${found.label}** mode...`)],
+            components: [this.buildContainer(true, this.locale.starting(label))],
         });
 
         return { difficulty: found.value, message: response };
@@ -222,12 +241,12 @@ export class MenuSelectDifficulty {
 
     private buildContainer(
         disabled = false,
-        status = "Select the opponent difficulty.",
+        status = this.locale.selectPrompt,
         color = COLOR_DEFAULT
     ): ContainerBuilder {
         return new ContainerBuilder()
             .setAccentColor(color)
-            .addTextDisplayComponents(new TextDisplayBuilder().setContent("## 🤖 Choose difficulty"))
+            .addTextDisplayComponents(new TextDisplayBuilder().setContent(this.locale.title))
             .addTextDisplayComponents(new TextDisplayBuilder().setContent(status))
             .addSeparatorComponents(new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small))
             .addActionRowComponents(
@@ -235,7 +254,7 @@ export class MenuSelectDifficulty {
                     ...BUTTONS.map(b =>
                         new ButtonBuilder()
                             .setCustomId(b.id)
-                            .setLabel(b.label)
+                            .setLabel(this.locale[b.key])
                             .setEmoji(b.emoji)
                             .setStyle(b.style)
                             .setDisabled(disabled)

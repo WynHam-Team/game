@@ -1,5 +1,7 @@
 import type { RPSOptions, IGame } from "../structures/Types";
 import { Choice } from "../structures/Types";
+import type { RPSLocale } from "../locales/types";
+import { enUS, locales } from "../locales";
 import {
     ActionRowBuilder,
     ButtonBuilder,
@@ -27,15 +29,6 @@ const BEATS: Record<Choice, Choice> = {
     [Choice.Rock]: Choice.Scissors,
     [Choice.Paper]: Choice.Rock,
     [Choice.Scissors]: Choice.Paper,
-};
-
-/**
- * Human-readable label for each {@link Choice}.
- */
-const LABELS: Record<Choice, string> = {
-    [Choice.Rock]: "Rock",
-    [Choice.Paper]: "Paper",
-    [Choice.Scissors]: "Scissors",
 };
 
 /** All available choices, used when randomly picking for a bot player. */
@@ -79,6 +72,12 @@ export default class RPS implements IGame {
     /** Title displayed at the top of the game container. */
     private readonly title: string;
 
+    /** Active locale strings for this game instance. */
+    private readonly loc: RPSLocale;
+
+    /** Localized labels for each choice, built from locale at construction. */
+    private readonly labels: Record<Choice, string>;
+
     /**
      * The active button collector. Stored so it can be stopped early
      * (e.g. after both players have chosen or on timeout).
@@ -101,6 +100,13 @@ export default class RPS implements IGame {
         this.interaction = interaction;
         this.players = options.players;
 
+        this.loc = (options.locale !== undefined ? (locales[options.locale] ?? enUS) : enUS).rps;
+        this.labels = {
+            [Choice.Rock]: this.loc.rock,
+            [Choice.Paper]: this.loc.paper,
+            [Choice.Scissors]: this.loc.scissors,
+        };
+
         const lang = options.lang ?? {};
         const theme = options.theme ?? {};
 
@@ -114,7 +120,7 @@ export default class RPS implements IGame {
             paper: theme.emojis?.paper ?? "🤚",
             scissors: theme.emojis?.scissors ?? "✌️",
         };
-        this.title = lang.title ?? "Rock Paper Scissors";
+        this.title = lang.title ?? this.loc.title;
     }
 
     /**
@@ -128,7 +134,7 @@ export default class RPS implements IGame {
      *          collector is active.
      */
     async launch(): Promise<void> {
-        const status = `Make your choice ! `;
+        const status = this.loc.makeChoice;
         const message = await this.interaction.editReply({
             components: [this.buildContainer(status, this.colors.play)],
             flags: MessageFlags.IsComponentsV2,
@@ -140,7 +146,7 @@ export default class RPS implements IGame {
             filter: btn => {
                 if (this.players.some(p => p.id === btn.user.id)) return true;
                 btn.reply({
-                    embeds: [{ description: "> `❌` You are not part of this game.", color: Colors.Red }],
+                    embeds: [{ description: this.loc.notYourGame, color: Colors.Red }],
                     flags: MessageFlags.Ephemeral,
                 });
                 return false;
@@ -168,7 +174,7 @@ export default class RPS implements IGame {
 
         if (this.choices[idx] !== null) {
             return void components.followUp({
-                embeds: [{ description: "> `❌` You already made your choice !", color: Colors.Red }],
+                embeds: [{ description: this.loc.alreadyChose, color: Colors.Red }],
                 flags: MessageFlags.Ephemeral,
             });
         }
@@ -179,7 +185,7 @@ export default class RPS implements IGame {
         await components.followUp({
             embeds: [
                 {
-                    description: `> \`✅\` **You chose ${this.emojis[choice]} ${LABELS[choice]}** — waiting for your opponent…`,
+                    description: this.loc.chose(this.emojis[choice], this.labels[choice]),
                     color: this.colors.play,
                 },
             ],
@@ -196,12 +202,7 @@ export default class RPS implements IGame {
             await this.resolve();
         } else {
             await this.interaction.editReply({
-                components: [
-                    this.buildContainer(
-                        `✅ **${this.players[idx]!.username}** made their choice — waiting for the other player…`,
-                        this.colors.play
-                    ),
-                ],
+                components: [this.buildContainer(this.loc.waiting(this.players[idx]!.username), this.colors.play)],
                 flags: MessageFlags.IsComponentsV2,
             });
         }
@@ -218,19 +219,19 @@ export default class RPS implements IGame {
         const [c1, c2] = this.choices as [Choice, Choice];
         const [p1, p2] = this.players;
 
-        const reveal = `**${p1!.username}** → **${this.emojis[c1]} ${LABELS[c1]}**\n**${p2!.username}** → **${this.emojis[c2]} ${LABELS[c2]}**`;
+        const reveal = `**${p1!.username}** → **${this.emojis[c1]} ${this.labels[c1]}**\n**${p2!.username}** → **${this.emojis[c2]} ${this.labels[c2]}**`;
 
         let status: string;
         let color: number;
 
         if (c1 === c2) {
-            status = `🤝 **Tie!**\n\n${reveal}`;
+            status = this.loc.tie(reveal);
             color = this.colors.draw;
         } else if (BEATS[c1] === c2) {
-            status = `🏆 **${p1!.username}** wins!\n\n${reveal}`;
+            status = this.loc.win(p1!.username, reveal);
             color = this.colors.win;
         } else {
-            status = `🏆 **${p2!.username}** wins!\n\n${reveal}`;
+            status = this.loc.win(p2!.username, reveal);
             color = this.colors.win;
         }
 
@@ -255,13 +256,13 @@ export default class RPS implements IGame {
         let color: number;
 
         if (c1 && !c2) {
-            status = `⏱️ **${this.players[0]!.username}** wins by default — opponent did not respond.`;
+            status = this.loc.defaultWin(this.players[0]!.username);
             color = this.colors.win;
         } else if (!c1 && c2) {
-            status = `⏱️ **${this.players[1]!.username}** wins by default — opponent did not respond.`;
+            status = this.loc.defaultWin(this.players[1]!.username);
             color = this.colors.win;
         } else {
-            status = "⏱️ Time's up — no one responded.";
+            status = this.loc.timeout;
             color = this.colors.draw;
         }
 
@@ -293,7 +294,7 @@ export default class RPS implements IGame {
             ...CHOICES.map(c =>
                 new ButtonBuilder()
                     .setCustomId(`rps_${c}`)
-                    .setLabel(LABELS[c])
+                    .setLabel(this.labels[c])
                     .setEmoji(this.emojis[c])
                     .setStyle(ButtonStyle.Secondary)
                     .setDisabled(disabled)

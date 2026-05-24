@@ -1,4 +1,6 @@
 import type { Connect4Options, IGame } from "../structures/Types";
+import type { Connect4Locale } from "../locales/types";
+import { enUS, locales } from "../locales";
 
 import {
     ActionRowBuilder,
@@ -34,6 +36,7 @@ export default class Connect4 implements IGame {
     private readonly colors: { play: number; win: number; draw: number };
     private readonly emojis: { p1: string; p2: string; empty: string; win: string };
     private readonly title: string;
+    private readonly loc: Connect4Locale;
     private readonly inputType: "buttons" | "select";
 
     private readonly board = new Int8Array(ROWS * COLS);
@@ -53,6 +56,7 @@ export default class Connect4 implements IGame {
         this.currentPlayer = Math.random() < 0.5 ? 0 : 1;
         this.turnTimeout = (options.turnTimeout ?? 30) * 1000;
 
+        this.loc = (options.locale !== undefined ? (locales[options.locale] ?? enUS) : enUS).connect4;
         const lang = options.lang ?? {};
         const theme = options.theme ?? {};
 
@@ -68,12 +72,12 @@ export default class Connect4 implements IGame {
             empty: theme.emojis?.empty ?? "⬛",
             win: theme.emojis?.win ?? "⚪",
         };
-        this.title = lang.title ?? "Connect Four";
+        this.title = lang.title ?? this.loc.title;
     }
 
     private async notPlayer(interaction: ButtonInteraction | StringSelectMenuInteraction): Promise<void> {
         await interaction.followUp({
-            embeds: [{ description: "> `❌` You are not part of this game.", color: Colors.Red }],
+            embeds: [{ description: this.loc.notYourGame, color: Colors.Red }],
             flags: MessageFlags.Ephemeral,
         });
     }
@@ -158,15 +162,15 @@ export default class Connect4 implements IGame {
         const options: StringSelectMenuOptionBuilder[] = [];
         if (disabled) {
             for (let c = 0; c < COLS; c++)
-                options.push(new StringSelectMenuOptionBuilder().setLabel(`Column ${c + 1}`).setValue(`${c}`));
+                options.push(new StringSelectMenuOptionBuilder().setLabel(this.loc.column(c + 1)).setValue(`${c}`));
         } else {
             for (let c = 0; c < COLS; c++)
                 if (this.heights[c]! >= 0)
-                    options.push(new StringSelectMenuOptionBuilder().setLabel(`Column ${c + 1}`).setValue(`${c}`));
+                    options.push(new StringSelectMenuOptionBuilder().setLabel(this.loc.column(c + 1)).setValue(`${c}`));
         }
         const menu = new StringSelectMenuBuilder()
             .setCustomId("c4_select")
-            .setPlaceholder("Choose a column…")
+            .setPlaceholder(this.loc.choosePlaceholder)
             .addOptions(options)
             .setDisabled(disabled);
         return [new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(menu)];
@@ -200,7 +204,7 @@ export default class Connect4 implements IGame {
         if (this.consecutiveMisses >= 2) {
             this.cleanup();
             await this.interaction.editReply({
-                components: [this.buildContainer("> `⏱️` No one played — game cancelled.", this.colors.draw, true)],
+                components: [this.buildContainer(this.loc.cancelledBothMissed, this.colors.draw, true)],
                 flags: MessageFlags.IsComponentsV2,
             });
             return;
@@ -208,11 +212,12 @@ export default class Connect4 implements IGame {
 
         this.currentPlayer = this.currentPlayer === 0 ? 1 : 0;
         const next = this.players[this.currentPlayer]!;
+        const timestamp = String(Math.floor((Date.now() + this.turnTimeout) / 1000));
 
         await this.interaction.editReply({
             components: [
                 this.buildContainer(
-                    `> \`⏱️\` Time's up — ${this.cellEmoji(this.currentPlayer + 1)} **${next.username}**'s turn (<t:${Math.floor((Date.now() + this.turnTimeout) / 1000)}:R>)`,
+                    this.loc.turnTimeout(this.cellEmoji(this.currentPlayer + 1), next.username, timestamp),
                     this.colors.play
                 ),
             ],
@@ -224,7 +229,12 @@ export default class Connect4 implements IGame {
 
     async launch(): Promise<void> {
         const firstPlayer = this.players[this.currentPlayer]!;
-        const firstStatus = `> ${this.cellEmoji(this.currentPlayer + 1)} **${firstPlayer.username}**'s turn (<t:${Math.floor((Date.now() + this.turnTimeout) / 1000)}:R>)`;
+        const firstTimestamp = String(Math.floor((Date.now() + this.turnTimeout) / 1000));
+        const firstStatus = this.loc.firstTurn(
+            this.cellEmoji(this.currentPlayer + 1),
+            firstPlayer.username,
+            firstTimestamp
+        );
 
         const message = await this.interaction.editReply({
             components: [this.buildContainer(firstStatus, this.colors.play)],
@@ -252,7 +262,7 @@ export default class Connect4 implements IGame {
         this.collector.on("end", async (_, reason) => {
             if (reason === "time") {
                 await this.interaction.editReply({
-                    components: [this.buildContainer("> `⏱️` Time's up.", this.colors.draw, true)],
+                    components: [this.buildContainer(this.loc.timeout, this.colors.draw, true)],
                     flags: MessageFlags.IsComponentsV2,
                 });
             }
@@ -267,7 +277,7 @@ export default class Connect4 implements IGame {
         const player = this.players[this.currentPlayer]!;
         if (interaction.user.id !== player.id) {
             return void (await interaction.followUp({
-                embeds: [{ description: "> `❌` It's not your turn.", color: Colors.Red }],
+                embeds: [{ description: this.loc.notYourTurn, color: Colors.Red }],
                 flags: MessageFlags.Ephemeral,
             }));
         }
@@ -275,7 +285,7 @@ export default class Connect4 implements IGame {
         const row = this.drop(col);
         if (row === -1) {
             return void (await interaction.followUp({
-                embeds: [{ description: "> `❌` This column is full.", color: Colors.Red }],
+                embeds: [{ description: this.loc.columnFull, color: Colors.Red }],
                 flags: MessageFlags.Ephemeral,
             }));
         }
@@ -286,7 +296,7 @@ export default class Connect4 implements IGame {
             return void (await interaction.editReply({
                 components: [
                     this.buildContainer(
-                        `🏆 ${this.cellEmoji(this.currentPlayer + 1)} **${player.username}** won !`,
+                        this.loc.win(this.cellEmoji(this.currentPlayer + 1), player.username),
                         this.colors.win,
                         true
                     ),
@@ -297,17 +307,18 @@ export default class Connect4 implements IGame {
         if (this.isDraw()) {
             this.cleanup();
             return void (await interaction.editReply({
-                components: [this.buildContainer("> `🤝` **Draw !**", this.colors.draw, true)],
+                components: [this.buildContainer(this.loc.draw, this.colors.draw, true)],
             }));
         }
 
         this.currentPlayer = this.currentPlayer === 0 ? 1 : 0;
         const next = this.players[this.currentPlayer]!;
+        const timestamp = String(Math.floor((Date.now() + this.turnTimeout) / 1000));
 
         await interaction.editReply({
             components: [
                 this.buildContainer(
-                    `> ${this.cellEmoji(this.currentPlayer + 1)} **${next.username}**'s turn (<t:${Math.floor((Date.now() + this.turnTimeout) / 1000)}:R>)`,
+                    this.loc.turn(this.cellEmoji(this.currentPlayer + 1), next.username, timestamp),
                     this.colors.play
                 ),
             ],

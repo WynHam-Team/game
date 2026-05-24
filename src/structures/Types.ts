@@ -1,4 +1,4 @@
-import { Message, RepliableInteraction, User } from "discord.js";
+import { Locale, Message, RepliableInteraction, User } from "discord.js";
 
 export interface GameManagerOptions {
     /** Enable antispam — prevents the same user from starting two games within 15 minutes. Default: `true`. */
@@ -7,6 +7,12 @@ export interface GameManagerOptions {
         cooldown: number;
         maxEntriesCache: number;
     };
+    /**
+     * Default Discord locale for all games created by this manager.
+     * Individual game options can override this. Accepts `Locale.French`, `interaction.guildLocale`, etc.
+     * Default: `Locale.EnglishUS`.
+     */
+    locale?: Locale;
 }
 
 export interface IGame {
@@ -46,6 +52,8 @@ export interface Connect4Options {
     turnTimeout?: number;
     /** Bot difficulty — only used if player 2 is a bot. Default: `Hard`. */
     difficulty?: BotDifficulty;
+    /** Discord locale for all in-game strings. Accepts `interaction.locale` or `Locale.French` etc. Default: `Locale.EnglishUS`. */
+    locale?: Locale;
     /** Theme settings. */
     theme?: {
         /** Colors for the game board. */
@@ -87,6 +95,8 @@ export interface RPSOptions {
     turnTimeout?: number;
     /** Bot difficulty — only used if player 2 is a bot. Default: `Hard`. */
     difficulty?: BotDifficulty;
+    /** Discord locale for all in-game strings. Accepts `interaction.locale` or `Locale.French` etc. Default: `Locale.EnglishUS`. */
+    locale?: Locale;
     /** Theme settings. */
     theme?: {
         colors?: {
@@ -123,6 +133,8 @@ export interface TicTacToeOptions {
     turnTimeout?: number;
     /** Bot difficulty — only used if player 2 is a bot. Default: `Hard`. */
     difficulty?: BotDifficulty;
+    /** Discord locale for all in-game strings. Accepts `interaction.locale` or `Locale.French` etc. Default: `Locale.EnglishUS`. */
+    locale?: Locale;
     /** Theme settings. */
     theme?: {
         colors?: {
@@ -157,6 +169,8 @@ export interface HangmanOptions {
     turnTimeout?: number;
     /** Number of lives. Default: `6`. */
     lifeCount?: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
+    /** Discord locale for all in-game strings and the word list. Overrides the GameManager locale. Default: `Locale.EnglishUS`. */
+    locale?: Locale;
     /** Theme settings. */
     theme?: {
         colors?: {
