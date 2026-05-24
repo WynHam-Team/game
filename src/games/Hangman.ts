@@ -3,7 +3,6 @@ import * as varHang from "../Variables";
 
 import {
     ActionRowBuilder,
-    ComponentType,
     ContainerBuilder,
     SeparatorSpacingSize,
     StringSelectMenuBuilder,
@@ -14,7 +13,6 @@ import {
     RepliableInteraction,
     User,
     ModalBuilder,
-    TextDisplayBuilder,
     TextInputBuilder,
     TextInputStyle,
     LabelBuilder,
@@ -71,6 +69,8 @@ export default class Hangman implements IGame {
 
     /** Current number of wrong letter guesses. */
     private wrongCount = 0;
+
+    private isModal: boolean = false;
 
     /**
      * The active component collector. Stored so it can be stopped early
@@ -202,8 +202,6 @@ export default class Hangman implements IGame {
                 components: [this.buildContainer(`Tour de **${next.username}** — Bonne chance !`)],
             });
         } else if (components.isButton()) {
-            // ── Full-word guess via modal ──────────────────────────────────
-
             if (components.user.id !== player.id) {
                 return void components.reply({
                     embeds: [{ description: "> `❌` Ce n'est pas ton tour.", color: Colors.Red }],
@@ -213,14 +211,15 @@ export default class Hangman implements IGame {
 
             await components.showModal(this.buildModalWord());
 
-            // Wait up to 60s for the player to submit the modal
-            const modalSubmit = await components.awaitModalSubmit({ time: 60_000 }).catch(() => null);
+            if (this.isModal) return;
+            this.isModal = true;
 
-            if (!modalSubmit) return; // Player dismissed or timed out
-
-            const guess = modalSubmit.fields.getTextInputValue("value").toUpperCase().trim();
+            const modalSubmit =  await components.awaitModalSubmit({ time: 60_000 }).catch(() => null)
+            if (!modalSubmit) return;
+            
             await modalSubmit.deferUpdate();
 
+            const guess = modalSubmit.fields.getTextInputValue("value").toUpperCase().trim();
             if (guess === this.word) {
                 // Correct full-word guess → win
                 await this.interaction.editReply({
@@ -257,6 +256,7 @@ export default class Hangman implements IGame {
                 await this.interaction.editReply({
                     components: [this.buildContainer(`Tour de **${next.username}** — Bonne chance !`)],
                 });
+                this.isModal = false;
             }
         }
     }
