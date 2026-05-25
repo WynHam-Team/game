@@ -145,7 +145,7 @@ const it: GameLocale = {
         lose: word => `> \`💀\` **Hai perso!** La parola era **${word}**.`,
         turn: username => `Turno di **${username}** — Buona fortuna!`,
         firstTurn: username => `Turno di **${username}** — Indovina la parola!`,
-        wrongLetters: letters => `Lettere sbagliate: **${letters}**`,
+        wrongLetters: letters => `Lettere o parole sbagliate: **${letters}**`,
         noWrongLetters: "*Nessuna lettera sbagliata per ora.*",
         menuLettersAM: "Lettere A → M",
         menuLettersNZ: "Lettere N → Z",

@@ -191,10 +191,10 @@ export default class Hangman implements IGame {
                 components: [this.buildContainer(this.loc.turn(next.username))],
             });
         } else if (components.isButton()) {
-            await components.deferUpdate();
+            //await components.deferUpdate();
 
             if (components.user.id !== player.id) {
-                return void components.followUp({
+                return void components.reply({
                     embeds: [{ description: this.loc.notYourTurn, color: Colors.Red }],
                     flags: MessageFlags.Ephemeral,
                 });
@@ -221,7 +221,9 @@ export default class Hangman implements IGame {
                 this.cleanup();
             } else {
                 // Wrong full-word guess → penalise and switch turn
-                this.wrongCount++;
+                this.wrongCount += 2;
+                this.guessed.add(guess);
+            
 
                 if (this.wrongCount >= this.lifeCount) {
                     await this.interaction.editReply({
