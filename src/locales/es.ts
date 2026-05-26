@@ -1,4 +1,4 @@
-import type { GameLocale } from "./types";
+import type { GameLocale } from "@/locales/types";
 
 const es: GameLocale = {
     manager: {

@@ -1,7 +1,7 @@
-import type { HangmanOptions, IGame } from "../structures/Types";
-import type { HangmanLocale } from "../locales/types";
-import { enUS, locales } from "../locales";
-import * as varHang from "../Variables";
+import type { HangmanOptions, IGame } from "@/structures/Types";
+import type { HangmanLocale } from "@/locales/types";
+import { enUS, locales } from "@/locales";
+import * as varHang from "@/variables";
 
 import {
     ActionRowBuilder,

@@ -1,9 +1,8 @@
-import { BotDifficulty, GameOptionsType, InviteResult, type IGame } from "./Types";
-import type { InviteLocale, DifficultyLocale } from "../locales/types";
-import { enUS } from "../locales";
+import { BotDifficulty, GameOptionsType, InviteResult } from "./Types";
+import type { InviteLocale, DifficultyLocale } from "@/locales/types";
+import { enUS } from "@/locales";
 
 import {
-    Client,
     User,
     Message,
     MessageFlags,

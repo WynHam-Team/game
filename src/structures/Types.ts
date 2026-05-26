@@ -1,4 +1,4 @@
-import { Locale, Message, RepliableInteraction, User } from "discord.js";
+import { Locale, RepliableInteraction, User } from "discord.js";
 
 export interface GameManagerOptions {
     /** Enable antispam — prevents the same user from starting two games within 15 minutes. Default: `true`. */

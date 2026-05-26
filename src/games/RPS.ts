@@ -1,7 +1,7 @@
-import type { RPSOptions, IGame } from "../structures/Types";
-import { Choice } from "../structures/Types";
-import type { RPSLocale } from "../locales/types";
-import { enUS, locales } from "../locales";
+import type { RPSOptions, IGame } from "@/structures/Types";
+import { Choice } from "@/structures/Types";
+import type { RPSLocale } from "@/locales/types";
+import { enUS, locales } from "@/locales";
 import {
     ActionRowBuilder,
     ButtonBuilder,

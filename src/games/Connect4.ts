@@ -1,6 +1,6 @@
-import type { Connect4Options, IGame } from "../structures/Types";
-import type { Connect4Locale } from "../locales/types";
-import { enUS, locales } from "../locales";
+import type { Connect4Options, IGame } from "@/structures/Types";
+import type { Connect4Locale } from "@/locales/types";
+import { enUS, locales } from "@/locales";
 
 import {
     ActionRowBuilder,

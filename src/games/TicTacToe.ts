@@ -1,7 +1,7 @@
-import { BotDifficulty } from "../structures/Types";
-import type { TicTacToeOptions, IGame } from "../structures/Types";
-import type { TicTacToeLocale } from "../locales/types";
-import { enUS, locales } from "../locales";
+import { BotDifficulty } from "@/structures/Types";
+import type { TicTacToeOptions, IGame } from "@/structures/Types";
+import type { TicTacToeLocale } from "@/locales/types";
+import { enUS, locales } from "@/locales";
 
 import {
     ActionRowBuilder,

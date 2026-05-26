@@ -5,13 +5,13 @@ import {
     HangmanOptions,
     GameManagerOptions,
     GameNameType,
-} from "./Types";
+} from "@/structures/Types";
 import { Client, Colors, Interaction, Locale, MessageFlags, User } from "discord.js";
-import { Connect4, RPS, TicTacToe, Hangman } from "../games";
-import { MenuSelectDifficulty, MenuWaitPlayer, gameCheck } from "./Utils";
+import { Connect4, RPS, TicTacToe, Hangman } from "@/games";
+import { MenuSelectDifficulty, MenuWaitPlayer, gameCheck } from "@/structures/Utils";
 import { LRUCache } from "lru-cache";
-import { enUS, locales } from "../locales";
-import type { GameLocale } from "../locales";
+import { enUS, locales } from "@/locales";
+import type { GameLocale } from "@/locales";
 
 export class GameManager {
     readonly client: Client;
