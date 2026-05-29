@@ -1,4 +1,4 @@
-import type { HangmanOptions, IGame } from "@/structures/Types";
+import { GameNameType, type HangmanOptions, type IGame } from "@/structures/Types";
 import type { GameLocale, HangmanLocale } from "@/locales/types";
 import * as varHang from "@/variables";
 
@@ -45,6 +45,8 @@ import { GameManager } from "@/structures/GameManager";
  * ```
  */
 export default class Hangman implements IGame {
+    public readonly gameName = GameNameType.Hangman;
+
     private readonly manager: GameManager;
     /** The original slash command / component interaction used to edit the reply. */
     private readonly interaction: RepliableInteraction;
@@ -189,7 +191,7 @@ export default class Hangman implements IGame {
                 return;
             }
 
-            this.manager.cooldowns.reset(`${this.players[0].id}-${this.players[1].id}`, 300_000);
+            this.manager.cooldowns.reset(`${this.players[0].id}-${this.players[1].id}-${this.gameName}`, 300_000);
             this.collector?.resetTimer();
 
             // Pass turn to the other player
@@ -240,7 +242,7 @@ export default class Hangman implements IGame {
                     return;
                 }
 
-                this.manager.cooldowns.reset(`${this.players[0].id}-${this.players[1].id}`, 300_000);
+                this.manager.cooldowns.reset(`${this.players[0].id}-${this.players[1].id}-${this.gameName}`, 300_000);
                 this.collector?.resetTimer();
 
                 this.currentPlayer = this.currentPlayer === 0 ? 1 : 0;
@@ -366,7 +368,7 @@ export default class Hangman implements IGame {
      *          collector is active.
      */
     async launch(): Promise<void> {
-        this.manager.cooldowns.add(`${this.players[0].id}-${this.players[1].id}`, 300_000);
+        this.manager.cooldowns.replace(`${this.players[0].id}-${this.players[1].id}-${this.gameName}`, 300_000);
 
         const message = await this.interaction.editReply({
             components: [this.buildContainer(this.loc.firstTurn(this.players[this.currentPlayer]!.username))],
@@ -412,6 +414,6 @@ export default class Hangman implements IGame {
             this.collector = null;
         }
 
-        this.manager.cooldowns.delete(`${this.players[0].id}-${this.players[1].id}`);
+        this.manager.cooldowns.delete(`${this.players[0].id}-${this.players[1].id}-${this.gameName}`);
     }
 }

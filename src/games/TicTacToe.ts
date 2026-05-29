@@ -1,4 +1,4 @@
-import { BotDifficulty } from "@/structures/Types";
+import { BotDifficulty, GameNameType } from "@/structures/Types";
 import type { TicTacToeOptions, IGame } from "@/structures/Types";
 import type { GameLocale, TicTacToeLocale } from "@/locales";
 
@@ -67,6 +67,8 @@ const WIN_LINES = [
  * ```
  */
 export default class TicTacToe implements IGame {
+    public readonly gameName = GameNameType.TicTacToe;
+
     private readonly manager: GameManager;
     /** The original interaction used to edit the game reply. */
     private readonly interaction: RepliableInteraction;
@@ -259,7 +261,7 @@ export default class TicTacToe implements IGame {
      *          collector is active.
      */
     async launch(): Promise<void> {
-        this.manager.cooldowns.add(`${this.players[0].id}-${this.players[1].id}`, 300_000);
+        this.manager.cooldowns.replace(`${this.players[0].id}-${this.players[1].id}-${this.gameName}`, 300_000);
 
         const first = this.players[this.currentPlayer]!;
         const emoji = this.currentPlayer === 0 ? this.emojis.p1 : this.emojis.p2;
@@ -343,7 +345,7 @@ export default class TicTacToe implements IGame {
         }
 
         this.collector?.resetTimer();
-        this.manager.cooldowns.reset(`${this.players[0].id}-${this.players[1].id}`, 300_000);
+        this.manager.cooldowns.reset(`${this.players[0].id}-${this.players[1].id}-${this.gameName}`, 300_000);
 
         this.currentPlayer = this.currentPlayer === 0 ? 1 : 0;
         const next = this.players[this.currentPlayer]!;
@@ -387,7 +389,7 @@ export default class TicTacToe implements IGame {
         }
 
         this.collector?.resetTimer();
-        this.manager.cooldowns.reset(`${this.players[0].id}-${this.players[1].id}`, 300_000);
+        this.manager.cooldowns.reset(`${this.players[0].id}-${this.players[1].id}-${this.gameName}`, 300_000);
 
         this.currentPlayer = this.currentPlayer === 0 ? 1 : 0;
         const next = this.players[this.currentPlayer]!;
@@ -492,6 +494,6 @@ export default class TicTacToe implements IGame {
             this.collector.stop("cleanup");
             this.collector = null;
         }
-        this.manager.cooldowns.delete(`${this.players[0].id}-${this.players[1].id}`);
+        this.manager.cooldowns.delete(`${this.players[0].id}-${this.players[1].id}-${this.gameName}`);
     }
 }

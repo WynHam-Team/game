@@ -1,4 +1,4 @@
-import type { Connect4Options, IGame } from "@/structures/Types";
+import { GameNameType, type Connect4Options, type IGame } from "@/structures/Types";
 import type { Connect4Locale, GameLocale } from "@/locales/types";
 import { locales } from "@/locales";
 
@@ -32,6 +32,8 @@ const ROWS = 6;
 const COLS = 7;
 
 export default class Connect4 implements IGame {
+    public readonly gameName = GameNameType.Connect4;
+
     private readonly manager: GameManager;
     private readonly interaction: RepliableInteraction;
     private readonly players: [User, User];
@@ -236,7 +238,7 @@ export default class Connect4 implements IGame {
     }
 
     async launch(): Promise<void> {
-        this.manager.cooldowns.add(`${this.players[0].id}-${this.players[1].id}`, 300_000);
+        this.manager.cooldowns.replace(`${this.players[0].id}-${this.players[1].id}-${this.gameName}`, 300_000);
 
         const firstPlayer = this.players[this.currentPlayer]!;
         const firstTimestamp = String(Math.floor((Date.now() + this.turnTimeout) / 1000));
@@ -325,7 +327,7 @@ export default class Connect4 implements IGame {
         const next = this.players[this.currentPlayer]!;
         const timestamp = String(Math.floor((Date.now() + this.turnTimeout) / 1000));
 
-        this.manager.cooldowns.reset(`${this.players[0].id}-${this.players[1].id}`, 300_000);
+        this.manager.cooldowns.reset(`${this.players[0].id}-${this.players[1].id}-${this.gameName}`, 300_000);
         this.collector!.resetTimer();
 
         await interaction.editReply({
@@ -350,6 +352,6 @@ export default class Connect4 implements IGame {
             this.collector = null;
         }
 
-        this.manager.cooldowns.delete(`${this.players[0].id}-${this.players[1].id}`);
+        this.manager.cooldowns.delete(`${this.players[0].id}-${this.players[1].id}-${this.gameName}`);
     }
 }

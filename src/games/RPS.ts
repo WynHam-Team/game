@@ -1,5 +1,5 @@
 import type { RPSOptions, IGame } from "@/structures/Types";
-import { Choice } from "@/structures/Types";
+import { Choice, GameNameType } from "@/structures/Types";
 import type { GameLocale, RPSLocale } from "@/locales/types";
 import {
     ActionRowBuilder,
@@ -57,6 +57,8 @@ const CHOICES: Choice[] = [Choice.Rock, Choice.Paper, Choice.Scissors];
  * ```
  */
 export default class RPS implements IGame {
+    public readonly gameName = GameNameType.RPS;
+
     private readonly manager: GameManager;
     /** The original interaction used to edit the game reply. */
     private readonly interaction: RepliableInteraction;
@@ -136,7 +138,7 @@ export default class RPS implements IGame {
      *          collector is active.
      */
     async launch(): Promise<void> {
-        this.manager.cooldowns.add(`${this.players[0].id}-${this.players[1].id}`, 300_000);
+        this.manager.cooldowns.replace(`${this.players[0].id}-${this.players[1].id}-${this.gameName}`, 300_000);
 
         const status = this.loc.makeChoice;
         const message = await this.interaction.editReply({
@@ -206,7 +208,7 @@ export default class RPS implements IGame {
             await this.resolve();
         } else {
             this.collector?.resetTimer();
-            this.manager.cooldowns.reset(`${this.players[0].id}-${this.players[1].id}`, 120_000);
+            this.manager.cooldowns.reset(`${this.players[0].id}-${this.players[1].id}-${this.gameName}`, 120_000);
 
             await this.interaction.editReply({
                 components: [this.buildContainer(this.loc.waiting(this.players[idx].username), this.colors.play)],
@@ -330,6 +332,6 @@ export default class RPS implements IGame {
             this.collector.stop("cleanup");
             this.collector = null;
         }
-        this.manager.cooldowns.delete(`${this.players[0].id}-${this.players[1].id}`);
+        this.manager.cooldowns.delete(`${this.players[0].id}-${this.players[1].id}-${this.gameName}`);
     }
 }
