@@ -113,7 +113,7 @@ export class MenuWaitPlayer {
                 })
                 .catch(() => {});
 
-            this.manager.cooldowns.delete(`${challenger.id}-${challenged.id}`);
+            this.manager.cooldowns.delete(`${challenger.id}-${challenged.id}-invite`);
             return { result: InviteResult.Timeout, interaction: this.interaction };
         }
 
@@ -130,11 +130,11 @@ export class MenuWaitPlayer {
                 ],
             });
 
-            this.manager.cooldowns.delete(`${challenger.id}-${challenged.id}`);
+            this.manager.cooldowns.delete(`${challenger.id}-${challenged.id}-invite`);
             return { result: InviteResult.Declined, interaction: this.interaction };
         }
 
-        this.manager.cooldowns.delete(`${challenger.id}-${challenged.id}`);
+        this.manager.cooldowns.delete(`${challenger.id}-${challenged.id}-invite`);
         return { result: InviteResult.Accepted, interaction: this.interaction };
     }
 
