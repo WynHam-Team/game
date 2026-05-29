@@ -136,7 +136,6 @@ export class MenuWaitPlayer {
             return { result: InviteResult.Declined, interaction: this.interaction };
         }
 
-        this.manager.cooldowns.delete(`${challenger.id}-${challenged.id}-${this.gameName}`);
         return { result: InviteResult.Accepted, interaction: this.interaction };
     }
 
@@ -266,7 +265,6 @@ export class MenuSelectDifficulty {
             components: [this.buildContainer(true, this.locale.starting(label))],
         });
 
-        this.manager.cooldowns.delete(`${challenger.id}-${challenged.id}-${this.gameName}`);
         return { difficulty: found.value, message: response };
     }
 
