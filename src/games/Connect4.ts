@@ -1,6 +1,6 @@
 import type { Connect4Options, IGame } from "@/structures/Types";
-import type { Connect4Locale } from "@/locales/types";
-import { enUS, locales } from "@/locales";
+import type { Connect4Locale, GameLocale } from "@/locales/types";
+import { locales } from "@/locales";
 
 import {
     ActionRowBuilder,
@@ -19,6 +19,7 @@ import {
     RepliableInteraction,
     InteractionCollector,
 } from "discord.js";
+import { GameManager } from "@/structures/GameManager";
 
 const DIRECTIONS = [
     [0, 1],
@@ -31,6 +32,7 @@ const ROWS = 6;
 const COLS = 7;
 
 export default class Connect4 implements IGame {
+    private readonly manager: GameManager;
     private readonly interaction: RepliableInteraction;
     private readonly players: [User, User];
     private readonly colors: { play: number; win: number; draw: number };
@@ -50,13 +52,19 @@ export default class Connect4 implements IGame {
 
     private collector: InteractionCollector<any> | null = null;
 
-    constructor(interaction: RepliableInteraction, options: Connect4Options) {
+    constructor(
+        manager: GameManager,
+        interaction: RepliableInteraction,
+        options: Connect4Options,
+        gameLocale: GameLocale
+    ) {
+        this.manager = manager;
         this.interaction = interaction;
         this.players = options.players;
         this.currentPlayer = Math.random() < 0.5 ? 0 : 1;
         this.turnTimeout = (options.turnTimeout ?? 30) * 1000;
 
-        this.loc = (options.locale !== undefined ? (locales[options.locale] ?? enUS) : enUS).connect4;
+        this.loc = gameLocale.connect4;
         const lang = options.lang ?? {};
         const theme = options.theme ?? {};
 
@@ -182,7 +190,7 @@ export default class Connect4 implements IGame {
             .setAccentColor(color)
             .addTextDisplayComponents(text => text.setContent(`## ${this.title}`))
             .addTextDisplayComponents(text =>
-                text.setContent(`${this.emojis.p1} **${p1!.username}**  vs  ${this.emojis.p2} **${p2!.username}**`)
+                text.setContent(`${this.emojis.p1} **${p1.username}**  vs  ${this.emojis.p2} **${p2.username}**`)
             )
             .addSeparatorComponents(sep => sep.setDivider(true).setSpacing(SeparatorSpacingSize.Small))
             .addTextDisplayComponents(text => text.setContent(this.renderBoard()))
@@ -228,6 +236,8 @@ export default class Connect4 implements IGame {
     }
 
     async launch(): Promise<void> {
+        this.manager.cooldowns.add(`${this.players[0].id}-${this.players[1].id}`, 300_000);
+
         const firstPlayer = this.players[this.currentPlayer]!;
         const firstTimestamp = String(Math.floor((Date.now() + this.turnTimeout) / 1000));
         const firstStatus = this.loc.firstTurn(
@@ -315,6 +325,9 @@ export default class Connect4 implements IGame {
         const next = this.players[this.currentPlayer]!;
         const timestamp = String(Math.floor((Date.now() + this.turnTimeout) / 1000));
 
+        this.manager.cooldowns.reset(`${this.players[0].id}-${this.players[1].id}`, 300_000);
+        this.collector!.resetTimer();
+
         await interaction.editReply({
             components: [
                 this.buildContainer(
@@ -324,7 +337,6 @@ export default class Connect4 implements IGame {
             ],
         });
 
-        this.collector!.resetTimer();
         this.startTurnTimer();
     }
 
@@ -337,5 +349,7 @@ export default class Connect4 implements IGame {
             this.collector.stop("cleanup");
             this.collector = null;
         }
+
+        this.manager.cooldowns.delete(`${this.players[0].id}-${this.players[1].id}`);
     }
 }

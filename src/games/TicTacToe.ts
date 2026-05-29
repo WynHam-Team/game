@@ -1,7 +1,6 @@
 import { BotDifficulty } from "@/structures/Types";
 import type { TicTacToeOptions, IGame } from "@/structures/Types";
-import type { TicTacToeLocale } from "@/locales/types";
-import { enUS, locales } from "@/locales";
+import type { GameLocale, TicTacToeLocale } from "@/locales";
 
 import {
     ActionRowBuilder,
@@ -19,6 +18,7 @@ import {
     User,
     InteractionCollector,
 } from "discord.js";
+import { GameManager } from "@/structures/GameManager";
 
 /**
  * The 8 winning combinations for a 3×3 Tic-Tac-Toe board,
@@ -67,6 +67,7 @@ const WIN_LINES = [
  * ```
  */
 export default class TicTacToe implements IGame {
+    private readonly manager: GameManager;
     /** The original interaction used to edit the game reply. */
     private readonly interaction: RepliableInteraction;
 
@@ -121,12 +122,18 @@ export default class TicTacToe implements IGame {
      * @param interaction - The repliable interaction that initiated the game.
      * @param options - Configuration options (players, difficulty, lang, theme).
      */
-    constructor(interaction: RepliableInteraction, options: TicTacToeOptions) {
+    constructor(
+        manager: GameManager,
+        interaction: RepliableInteraction,
+        options: TicTacToeOptions,
+        gameLocale: GameLocale
+    ) {
+        this.manager = manager;
         this.interaction = interaction;
         this.players = options.players;
         this.currentPlayer = Math.random() < 0.5 ? 0 : 1;
         this.difficulty = options.difficulty ?? BotDifficulty.Hard;
-        this.loc = (options.locale !== undefined ? (locales[options.locale] ?? enUS) : enUS).tictactoe;
+        this.loc = gameLocale.tictactoe;
         const t = options.theme;
         this.colors = {
             play: t?.colors?.play ?? 0x5865f2,
@@ -252,6 +259,8 @@ export default class TicTacToe implements IGame {
      *          collector is active.
      */
     async launch(): Promise<void> {
+        this.manager.cooldowns.add(`${this.players[0].id}-${this.players[1].id}`, 300_000);
+
         const first = this.players[this.currentPlayer]!;
         const emoji = this.currentPlayer === 0 ? this.emojis.p1 : this.emojis.p2;
         const status = this.loc.turn(emoji, first.username);
@@ -302,10 +311,10 @@ export default class TicTacToe implements IGame {
         await components.deferUpdate();
 
         if (components.user.id !== player.id) {
-            return void components.followUp({
+            return void (await components.followUp({
                 embeds: [{ description: this.loc.notYourTurn, color: Colors.Red }],
                 flags: MessageFlags.Ephemeral,
-            });
+            }));
         }
 
         const cell = Number(components.customId.replace("ttt_", ""));
@@ -321,17 +330,20 @@ export default class TicTacToe implements IGame {
         if (this.checkWin()) {
             this.cleanup();
             const emoji = this.currentPlayer === 0 ? this.emojis.p1 : this.emojis.p2;
-            return void this.interaction.editReply({
+            return void (await this.interaction.editReply({
                 components: [this.buildContainer(this.loc.win(emoji, player.username), this.colors.win, true)],
-            });
+            }));
         }
 
         if (this.isDraw()) {
             this.cleanup();
-            return void this.interaction.editReply({
+            return void (await this.interaction.editReply({
                 components: [this.buildContainer(this.loc.draw, this.colors.draw, true)],
-            });
+            }));
         }
+
+        this.collector?.resetTimer();
+        this.manager.cooldowns.reset(`${this.players[0].id}-${this.players[1].id}`, 300_000);
 
         this.currentPlayer = this.currentPlayer === 0 ? 1 : 0;
         const next = this.players[this.currentPlayer]!;
@@ -360,21 +372,22 @@ export default class TicTacToe implements IGame {
         if (this.checkWin()) {
             this.cleanup();
             const emoji = this.currentPlayer === 0 ? this.emojis.p1 : this.emojis.p2;
-            await this.interaction.editReply({
+            return void (await this.interaction.editReply({
                 components: [this.buildContainer(this.loc.win(emoji, player.username), this.colors.win, true)],
                 flags: MessageFlags.IsComponentsV2,
-            });
-            return;
+            }));
         }
 
         if (this.isDraw()) {
             this.cleanup();
-            await this.interaction.editReply({
+            return void (await this.interaction.editReply({
                 components: [this.buildContainer(this.loc.draw, this.colors.draw, true)],
                 flags: MessageFlags.IsComponentsV2,
-            });
-            return;
+            }));
         }
+
+        this.collector?.resetTimer();
+        this.manager.cooldowns.reset(`${this.players[0].id}-${this.players[1].id}`, 300_000);
 
         this.currentPlayer = this.currentPlayer === 0 ? 1 : 0;
         const next = this.players[this.currentPlayer]!;
@@ -479,5 +492,6 @@ export default class TicTacToe implements IGame {
             this.collector.stop("cleanup");
             this.collector = null;
         }
+        this.manager.cooldowns.delete(`${this.players[0].id}-${this.players[1].id}`);
     }
 }

@@ -1,11 +1,11 @@
 import { Locale, RepliableInteraction, User } from "discord.js";
+import { GameLocale } from "@/locales";
 
 export interface GameManagerOptions {
     /** Enable antispam — prevents the same user from starting two games within 15 minutes. Default: `true`. */
     antiSpam: {
         enable: boolean;
-        cooldown: number;
-        maxEntriesCache: number;
+        time: number;
     };
     /**
      * Default Discord locale for all games created by this manager.

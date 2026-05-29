@@ -1,11 +1,6 @@
 export type * from "./types";
 import { Locale } from "discord.js";
 
-export { default as enUS } from "./en-US";
-export { default as fr } from "./fr";
-export { default as es } from "./es";
-export { default as it } from "./it";
-
 import enUS from "./en-US";
 import fr from "./fr";
 import es from "./es";
@@ -20,11 +15,11 @@ import it from "./it";
  * const locale = locales[interaction.locale] ?? locales[Locale.EnglishUS];
  * ```
  */
-export const locales: Partial<Record<Locale, typeof enUS>> = {
+export const locales = {
     [Locale.EnglishUS]: enUS,
     [Locale.French]: fr,
     [Locale.SpanishES]: es,
     [Locale.Italian]: it,
-};
+} satisfies Partial<Record<Locale, typeof enUS>>;
 
 export { Locale };

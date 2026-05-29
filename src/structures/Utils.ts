@@ -1,6 +1,6 @@
 import { BotDifficulty, GameOptionsType, InviteResult } from "./Types";
-import type { InviteLocale, DifficultyLocale } from "@/locales/types";
-import { enUS } from "@/locales";
+import type { InviteLocale, DifficultyLocale, GameLocale } from "@/locales/types";
+import { locales } from "@/locales";
 
 import {
     User,
@@ -16,10 +16,14 @@ import {
     ButtonStyle,
     Colors,
     RepliableInteraction,
+    Locale,
 } from "discord.js";
+import { LRUCache } from "lru-cache/raw";
+import { GameManager } from "./GameManager";
 
 /** Invite menu that waits for the challenged player's answer before starting the game. */
 export class MenuWaitPlayer {
+    private readonly manager: GameManager;
     private readonly interaction: RepliableInteraction;
     private readonly players: [User, User];
     private readonly data: { title: string };
@@ -32,15 +36,17 @@ export class MenuWaitPlayer {
      * @param locale Invite locale strings. Default: `enUS.invite`.
      */
     constructor(
+        manager: GameManager,
         interaction: RepliableInteraction,
         players: [User, User],
         data: { title: string },
-        locale: InviteLocale = enUS.invite
+        locale?: Locale
     ) {
+        this.manager = manager;
         this.interaction = interaction;
         this.players = players;
         this.data = data;
-        this.locale = locale;
+        this.locale = getLang(locale).invite;
     }
 
     /**
@@ -73,10 +79,12 @@ export class MenuWaitPlayer {
             fetchReply: true,
         });
 
+        this.manager.cooldowns.add(`${challenger.id}-${challenged.id}-invite`, 45_000);
+
         const btn = await response
             .awaitMessageComponent({
                 componentType: ComponentType.Button,
-                time: 30_000,
+                time: 45_000,
                 filter: b => {
                     if (b.user.id !== challenged.id) {
                         b.reply({
@@ -104,6 +112,8 @@ export class MenuWaitPlayer {
                     ],
                 })
                 .catch(() => {});
+
+            this.manager.cooldowns.delete(`${challenger.id}-${challenged.id}`);
             return { result: InviteResult.Timeout, interaction: this.interaction };
         }
 
@@ -119,9 +129,12 @@ export class MenuWaitPlayer {
                     ),
                 ],
             });
+
+            this.manager.cooldowns.delete(`${challenger.id}-${challenged.id}`);
             return { result: InviteResult.Declined, interaction: this.interaction };
         }
 
+        this.manager.cooldowns.delete(`${challenger.id}-${challenged.id}`);
         return { result: InviteResult.Accepted, interaction: this.interaction };
     }
 
@@ -186,9 +199,9 @@ export class MenuSelectDifficulty {
      */
     constructor(
         private readonly interaction: RepliableInteraction,
-        locale: DifficultyLocale = enUS.difficulty
+        locale?: Locale
     ) {
-        this.locale = locale;
+        this.locale = getLang(locale).difficulty;
     }
 
     /**
@@ -279,3 +292,45 @@ export function gameCheck(options: GameOptionsType) {
             );
     }
 }
+
+/**
+ * Get the locale for the game.
+ * If no locale is provided in the options, return the default locale.
+ */
+export function getLang(locale?: Locale): GameLocale {
+    if (!locale) return locales[Locale.EnglishUS];
+    return locales[locale as keyof typeof locales] ?? locales[Locale.EnglishUS];
+}
+
+const cooldowns = new LRUCache<string, number>({ max: 10_000, ttlAutopurge: true });
+export class CooldownsManager {
+    static seeAdd(key: string, time: number): number {
+        const now = Date.now();
+        const last = cooldowns.get(key);
+
+        if (last) return secsLeft(last, time, now);
+
+        cooldowns.set(key, now, { ttl: time });
+        return 0;
+    }
+
+    static see(key: string, time: number) {
+        const last = cooldowns.get(key);
+        if (last) return secsLeft(last, time, Date.now());
+        return 0;
+    }
+
+    static add(key: string, time: number) {
+        if (!cooldowns.has(key)) cooldowns.set(key, Date.now(), { ttl: time });
+    }
+
+    static reset(key: string, time: number) {
+        if (cooldowns.has(key)) cooldowns.set(key, Date.now(), { ttl: time });
+    }
+
+    static delete(key: string) {
+        cooldowns.delete(key);
+    }
+}
+
+const secsLeft = (last: number, time: number, now: number) => Math.max(0, Math.ceil((last + time - now) / 1000));

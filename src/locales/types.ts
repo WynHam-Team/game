@@ -19,6 +19,7 @@ export interface DifficultyLocale {
     impossible: string;
 }
 
+/* Game Locale */
 export interface ManagerLocale {
     alreadyPlaying: string;
     selfPlay: string;

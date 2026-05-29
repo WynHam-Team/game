@@ -1,6 +1,5 @@
 import type { HangmanOptions, IGame } from "@/structures/Types";
-import type { HangmanLocale } from "@/locales/types";
-import { enUS, locales } from "@/locales";
+import type { GameLocale, HangmanLocale } from "@/locales/types";
 import * as varHang from "@/variables";
 
 import {
@@ -24,6 +23,7 @@ import {
     InteractionCollector,
     ModalSubmitInteraction,
 } from "discord.js";
+import { GameManager } from "@/structures/GameManager";
 
 /**
  * Hangman game implementation for Discord using Components V2.
@@ -45,6 +45,7 @@ import {
  * ```
  */
 export default class Hangman implements IGame {
+    private readonly manager: GameManager;
     /** The original slash command / component interaction used to edit the reply. */
     private readonly interaction: RepliableInteraction;
 
@@ -90,11 +91,17 @@ export default class Hangman implements IGame {
      * @param options - Configuration options (players, lifeCount, locale, theme).
      * @throws {Error} If `lifeCount` is >= 10.
      */
-    constructor(interaction: RepliableInteraction, options: HangmanOptions) {
+    constructor(
+        manager: GameManager,
+        interaction: RepliableInteraction,
+        options: HangmanOptions,
+        gameLocale: GameLocale
+    ) {
+        this.manager = manager;
         this.interaction = interaction;
         this.players = options.players;
 
-        this.loc = (options.locale !== undefined ? (locales[options.locale] ?? enUS) : enUS).hangman;
+        this.loc = gameLocale.hangman;
 
         const theme = options.theme ?? {};
         this.colors = {
@@ -138,7 +145,6 @@ export default class Hangman implements IGame {
     private async handleComponents(
         components: StringSelectMenuInteraction | ButtonInteraction | ModalSubmitInteraction
     ): Promise<void> {
-        this.collector?.resetTimer();
         const player = this.players[this.currentPlayer]!;
 
         if (components.isStringSelectMenu()) {
@@ -183,6 +189,9 @@ export default class Hangman implements IGame {
                 return;
             }
 
+            this.manager.cooldowns.reset(`${this.players[0].id}-${this.players[1].id}`, 300_000);
+            this.collector?.resetTimer();
+
             // Pass turn to the other player
             this.currentPlayer = this.currentPlayer === 0 ? 1 : 0;
             const next = this.players[this.currentPlayer]!;
@@ -209,7 +218,6 @@ export default class Hangman implements IGame {
             this.isModal = false;
 
             if (!modalSubmit) return;
-
             await modalSubmit.deferUpdate();
 
             const guess = modalSubmit.fields.getTextInputValue("value").toUpperCase().trim();
@@ -223,7 +231,6 @@ export default class Hangman implements IGame {
                 // Wrong full-word guess → penalise and switch turn
                 this.wrongCount += 2;
                 this.guessed.add(guess);
-            
 
                 if (this.wrongCount >= this.lifeCount) {
                     await this.interaction.editReply({
@@ -232,6 +239,9 @@ export default class Hangman implements IGame {
                     this.cleanup();
                     return;
                 }
+
+                this.manager.cooldowns.reset(`${this.players[0].id}-${this.players[1].id}`, 300_000);
+                this.collector?.resetTimer();
 
                 this.currentPlayer = this.currentPlayer === 0 ? 1 : 0;
                 const next = this.players[this.currentPlayer]!;
@@ -356,6 +366,8 @@ export default class Hangman implements IGame {
      *          collector is active.
      */
     async launch(): Promise<void> {
+        this.manager.cooldowns.add(`${this.players[0].id}-${this.players[1].id}`, 300_000);
+
         const message = await this.interaction.editReply({
             components: [this.buildContainer(this.loc.firstTurn(this.players[this.currentPlayer]!.username))],
             flags: MessageFlags.IsComponentsV2,
@@ -399,5 +411,7 @@ export default class Hangman implements IGame {
             this.collector.stop("cleanup");
             this.collector = null;
         }
+
+        this.manager.cooldowns.delete(`${this.players[0].id}-${this.players[1].id}`);
     }
 }

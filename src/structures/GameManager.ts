@@ -8,15 +8,15 @@ import {
 } from "@/structures/Types";
 import { Client, Colors, Interaction, Locale, MessageFlags, User } from "discord.js";
 import { Connect4, RPS, TicTacToe, Hangman } from "@/games";
-import { MenuSelectDifficulty, MenuWaitPlayer, gameCheck } from "@/structures/Utils";
+import { MenuSelectDifficulty, MenuWaitPlayer, gameCheck, getLang } from "@/structures/Utils";
 import { LRUCache } from "lru-cache";
-import { enUS, locales } from "@/locales";
 import type { GameLocale } from "@/locales";
+import { CooldownsManager } from "./Utils";
 
 export class GameManager {
     readonly client: Client;
     readonly options: GameManagerOptions;
-    private antiSpamCache?: LRUCache<string, string>;
+    public readonly cooldowns = CooldownsManager;
     private readonly defaultLocaleKey?: Locale;
 
     /**
@@ -24,21 +24,25 @@ export class GameManager {
      * @param options Manager configuration options.
      */
     constructor(client: Client, options: GameManagerOptions) {
+        this.valideOptions(client, options);
+
         this.client = client;
-        const antiSpam = {
-            enable: options.antiSpam.enable,
-            cooldown: options.antiSpam.cooldown,
-            maxEntriesCache: options.antiSpam.maxEntriesCache,
+        this.options = {
+            antiSpam: {
+                enable: options.antiSpam.enable,
+                time: options.antiSpam.time,
+            },
         };
-        this.options = options.locale !== undefined ? { antiSpam, locale: options.locale } : { antiSpam };
-        if (options.locale !== undefined) this.defaultLocaleKey = options.locale;
-        if (this.options.antiSpam.enable) {
-            this.antiSpamCache = new LRUCache<string, string>({
-                max: this.options.antiSpam.maxEntriesCache,
-                ttl: this.options.antiSpam.cooldown,
-                ttlAutopurge: true,
-            });
-        }
+
+        if (options.locale) this.defaultLocaleKey = options.locale;
+    }
+
+    /** Validates the given options */
+    private valideOptions(client: Client, options: GameManagerOptions) {
+        if (!client) throw new Error("Client is required");
+        if (!options) throw new Error("Options is required");
+
+        if (options.antiSpam.enable && options.antiSpam.time <= 0) throw new Error("Time must be greater than 0");
     }
 
     /**
@@ -59,106 +63,118 @@ export class GameManager {
         if (!interaction.isRepliable()) throw new Error("Interaction is not repliable.");
         if (!interaction.deferred && !interaction.replied) await interaction.deferReply();
 
-        // Resolve: game-level locale > manager default > enUS
-        const localeKey = options.locale ?? this.defaultLocaleKey;
-        const gameLocale: GameLocale = localeKey !== undefined ? (locales[localeKey] ?? enUS) : enUS;
+        gameCheck(options);
 
-        // Inject resolved locale key into opts so games pick it up
-        const injectLocale = <T extends object>(opts: T): T =>
-            localeKey !== undefined ? { ...opts, locale: localeKey } : opts;
+        const gameLocale = getLang(options.locale ?? this.defaultLocaleKey);
 
         const { players } = options;
-        if (this.options.antiSpam.enable && this.antiSpamCache) {
+        if (this.options.antiSpam.enable) {
             const cacheKey = `${[players[0].id, players[1].id].sort().join("-")}`;
-            const cachedGame = this.antiSpamCache.get(cacheKey);
+            const cachedGame = this.cooldowns.see(cacheKey, this.options.antiSpam.time);
             if (cachedGame) {
                 return void (await interaction.followUp({
                     embeds: [{ description: gameLocale.manager.alreadyPlaying, color: Colors.Red }],
                     flags: MessageFlags.Ephemeral,
                 }));
             }
-            this.antiSpamCache.set(cacheKey, interaction.id);
+            this.cooldowns.add(cacheKey, this.options.antiSpam.time);
         }
 
-        gameCheck(options);
+        if (this.cooldowns.see(`${players[0].id}-${players[1].id}-invite`, 45_000)) {
+            return void (await interaction.followUp({
+                embeds: [{ description: gameLocale.manager.alreadyPlaying, color: Colors.Red }],
+                flags: MessageFlags.Ephemeral,
+            }));
+        }
 
         switch (gameName) {
             case GameNameType.Connect4: {
                 const validate = await this.validatePlayers(interaction, players, gameLocale);
                 if (!validate) return;
 
-                const opts = injectLocale(options as Connect4Options);
+                const opt = options as Connect4Options;
                 const menuWait = new MenuWaitPlayer(
+                    this,
                     interaction,
                     players,
                     {
-                        title: opts.lang?.inviteTitle ?? gameLocale.connect4.inviteTitle,
+                        title: gameLocale.connect4.inviteTitle,
                     },
-                    gameLocale.invite
+                    opt.locale
                 );
 
                 if (!(await menuWait.verify())) return;
-                await new Connect4(interaction, opts).launch();
+                await new Connect4(this, interaction, opt, gameLocale).launch();
                 break;
             }
 
             case GameNameType.RPS: {
-                const opts = injectLocale(options as RPSOptions);
+                const validate = await this.validatePlayers(interaction, players, gameLocale);
+                if (!validate) return;
+
+                const opt = options as RPSOptions;
                 if (players[1].bot) {
-                    await new RPS(interaction, opts).launch();
+                    await new RPS(this, interaction, opt, gameLocale).launch();
                 } else {
                     const menuWait = new MenuWaitPlayer(
+                        this,
                         interaction,
                         players,
                         {
-                            title: opts.lang?.inviteTitle ?? gameLocale.rps.inviteTitle,
+                            title: gameLocale.rps.inviteTitle,
                         },
-                        gameLocale.invite
+                        opt.locale
                     );
 
                     if (!(await menuWait.verify())) return;
-                    await new RPS(interaction, opts).launch();
+                    await new RPS(this, interaction, opt, gameLocale).launch();
                 }
                 break;
             }
 
             case GameNameType.TicTacToe: {
-                const opts = injectLocale(options as TicTacToeOptions);
+                const validate = await this.validatePlayers(interaction, players, gameLocale);
+                if (!validate) return;
+
+                const opt = options as TicTacToeOptions;
                 if (players[1].bot) {
-                    const diff = await new MenuSelectDifficulty(interaction, gameLocale.difficulty).waitForAnswer(
-                        players
-                    );
+                    const diff = await new MenuSelectDifficulty(interaction, opt.locale).waitForAnswer(players);
                     if (!diff) break;
-                    await new TicTacToe(interaction, { ...opts, difficulty: diff.difficulty }).launch();
+                    await new TicTacToe(this, interaction, opt, gameLocale).launch();
                 } else {
                     const menuWait = new MenuWaitPlayer(
+                        this,
                         interaction,
                         players,
                         {
-                            title: opts.lang?.inviteTitle ?? gameLocale.tictactoe.inviteTitle,
+                            title: gameLocale.tictactoe.inviteTitle,
                         },
-                        gameLocale.invite
+                        opt.locale
                     );
 
                     if (!(await menuWait.verify())) return;
-                    await new TicTacToe(interaction, opts).launch();
+                    await new TicTacToe(this, interaction, opt, gameLocale).launch();
                 }
                 break;
             }
 
             case GameNameType.Hangman: {
-                const opts = injectLocale(options as HangmanOptions);
+                const validate = await this.validatePlayers(interaction, players, gameLocale);
+                if (!validate) return;
+
+                const opt = options as HangmanOptions;
                 const waitPlayer = new MenuWaitPlayer(
+                    this,
                     interaction,
                     players,
                     {
-                        title: opts.lang?.inviteTitle ?? gameLocale.hangman.inviteTitle,
+                        title: gameLocale.hangman.inviteTitle,
                     },
-                    gameLocale.invite
+                    opt.locale
                 );
 
                 if (!(await waitPlayer.verify())) return;
-                await new Hangman(interaction, opts).launch();
+                await new Hangman(this, interaction, opt, gameLocale).launch();
                 break;
             }
 
