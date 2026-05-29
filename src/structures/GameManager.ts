@@ -9,7 +9,6 @@ import {
 import { Client, Colors, Interaction, Locale, MessageFlags, User } from "discord.js";
 import { Connect4, RPS, TicTacToe, Hangman } from "@/games";
 import { MenuSelectDifficulty, MenuWaitPlayer, gameCheck, getLang } from "@/structures/Utils";
-import { LRUCache } from "lru-cache";
 import type { GameLocale } from "@/locales";
 import { CooldownsManager } from "./Utils";
 
@@ -80,18 +79,12 @@ export class GameManager {
             this.cooldowns.add(cacheKey, this.options.antiSpam.time);
         }
 
-        if (this.cooldowns.see(`${players[0].id}-${players[1].id}-invite`, 45_000)) {
-            return void (await interaction.followUp({
-                embeds: [{ description: gameLocale.manager.alreadyPlaying, color: Colors.Red }],
-                flags: MessageFlags.Ephemeral,
-            }));
-        }
-
         switch (gameName) {
             case GameNameType.Connect4: {
                 const validate = await this.validatePlayers(interaction, players, gameLocale);
                 if (!validate) return;
 
+                if (this.cooldowns.see(`${players[0].id}-${players[1].id}-invite`, 45_000)) return;
                 const opt = options as Connect4Options;
                 const menuWait = new MenuWaitPlayer(
                     this,
@@ -116,6 +109,7 @@ export class GameManager {
                 if (players[1].bot) {
                     await new RPS(this, interaction, opt, gameLocale).launch();
                 } else {
+                    if (this.cooldowns.see(`${players[0].id}-${players[1].id}-invite`, 45_000)) return;
                     const menuWait = new MenuWaitPlayer(
                         this,
                         interaction,
@@ -138,10 +132,12 @@ export class GameManager {
 
                 const opt = options as TicTacToeOptions;
                 if (players[1].bot) {
-                    const diff = await new MenuSelectDifficulty(interaction, opt.locale).waitForAnswer(players);
+                    if (this.cooldowns.see(`${players[0].id}-${players[1].id}-diff`, 45_000)) return;
+                    const diff = await new MenuSelectDifficulty(this, interaction, opt.locale).waitForAnswer(players);
                     if (!diff) break;
                     await new TicTacToe(this, interaction, opt, gameLocale).launch();
                 } else {
+                    if (this.cooldowns.see(`${players[0].id}-${players[1].id}-invite`, 45_000)) return;
                     const menuWait = new MenuWaitPlayer(
                         this,
                         interaction,
@@ -163,6 +159,7 @@ export class GameManager {
                 if (!validate) return;
 
                 const opt = options as HangmanOptions;
+                if (this.cooldowns.see(`${players[0].id}-${players[1].id}-invite`, 45_000)) return;
                 const waitPlayer = new MenuWaitPlayer(
                     this,
                     interaction,

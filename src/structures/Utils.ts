@@ -191,6 +191,8 @@ const BUTTONS = [
 
 /** Difficulty selection menu, shown only when playing against a bot. */
 export class MenuSelectDifficulty {
+    private readonly manager: GameManager;
+    private readonly interaction: RepliableInteraction;
     private readonly locale: DifficultyLocale;
 
     /**
@@ -198,9 +200,12 @@ export class MenuSelectDifficulty {
      * @param locale Difficulty locale strings. Default: `enUS.difficulty`.
      */
     constructor(
-        private readonly interaction: RepliableInteraction,
+        manager: GameManager,
+        interaction: RepliableInteraction,
         locale?: Locale
     ) {
+        this.manager = manager;
+        this.interaction = interaction;
         this.locale = getLang(locale).difficulty;
     }
 
@@ -209,17 +214,19 @@ export class MenuSelectDifficulty {
      * @param players Tuple of [challenger, opponent].
      * @returns The chosen difficulty with the message to pass to `launch()`, or `null` on timeout.
      */
-    async waitForAnswer(players: [User, User]): Promise<{ difficulty: BotDifficulty; message: Message } | null> {
+    async waitForAnswer(players: [User, User]): Promise<{ difficulty: BotDifficulty; message: Message } | null> {            
         const response = await this.interaction.followUp({
             components: [this.buildContainer()],
             flags: MessageFlags.IsComponentsV2,
             fetchReply: true,
         });
 
+        this.manager.cooldowns.add(`${players[0].id}-${players[1].id}-diff`, 45_000);
+
         const btn = await response
             .awaitMessageComponent({
                 componentType: ComponentType.Button,
-                time: 30_000,
+                time: 45_000,
                 filter: b => {
                     if (b.user.id !== players[0].id) {
                         b.reply({
@@ -237,6 +244,8 @@ export class MenuSelectDifficulty {
             await response
                 .edit({ components: [this.buildContainer(true, this.locale.expired, COLOR_TIMEOUT)] })
                 .catch(() => {});
+            
+            this.manager.cooldowns.delete(`${players[0].id}-${players[1].id}-diff`);
             return null;
         }
 
@@ -248,6 +257,7 @@ export class MenuSelectDifficulty {
             components: [this.buildContainer(true, this.locale.starting(label))],
         });
 
+        this.manager.cooldowns.delete(`${players[0].id}-${players[1].id}-diff`);
         return { difficulty: found.value, message: response };
     }
 
