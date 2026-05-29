@@ -1,4 +1,4 @@
-import { BotDifficulty, GameOptionsType, InviteResult } from "./Types";
+import { BotDifficulty, GameNameType, GameOptionsType, InviteResult } from "./Types";
 import type { InviteLocale, DifficultyLocale, GameLocale } from "@/locales/types";
 import { locales } from "@/locales";
 
@@ -25,6 +25,7 @@ import { GameManager } from "./GameManager";
 export class MenuWaitPlayer {
     private readonly manager: GameManager;
     private readonly interaction: RepliableInteraction;
+    private readonly gameName: GameNameType;
     private readonly players: [User, User];
     private readonly data: { title: string };
     private readonly locale: InviteLocale;
@@ -38,12 +39,14 @@ export class MenuWaitPlayer {
     constructor(
         manager: GameManager,
         interaction: RepliableInteraction,
+        gameName: GameNameType,
         players: [User, User],
         data: { title: string },
         locale?: Locale
     ) {
         this.manager = manager;
         this.interaction = interaction;
+        this.gameName = gameName;
         this.players = players;
         this.data = data;
         this.locale = getLang(locale).invite;
@@ -53,7 +56,7 @@ export class MenuWaitPlayer {
      * Sends the invite, waits for a response and automatically launches the game if accepted.
      */
     async verify(): Promise<boolean> {
-        const { result, interaction } = await this.waitForAnswer(this.players[0], this.players[1]);
+        const { result, interaction } = await this.waitForAnswer();
         if (result !== "accepted" || !interaction) return false;
         return true;
     }
@@ -62,10 +65,9 @@ export class MenuWaitPlayer {
      * Sends only the invite message and returns the result without launching the game.
      * Prefer `start()` for standard use.
      */
-    async waitForAnswer(
-        challenger: User,
-        challenged: User
-    ): Promise<{ result: InviteResult; interaction: RepliableInteraction }> {
+    async waitForAnswer(): Promise<{ result: InviteResult; interaction: RepliableInteraction }> {
+        const [challenger, challenged] = this.players;
+
         const response = await this.interaction.followUp({
             components: [
                 this.buildInviteContainer(
@@ -79,14 +81,14 @@ export class MenuWaitPlayer {
             fetchReply: true,
         });
 
-        this.manager.cooldowns.add(`${challenger.id}-${challenged.id}-invite`, 45_000);
+        this.manager.cooldowns.add(`${challenger.id}-${challenged.id}-${this.gameName}`, 45_000);
 
         const btn = await response
             .awaitMessageComponent({
                 componentType: ComponentType.Button,
                 time: 45_000,
                 filter: b => {
-                    if (b.user.id !== challenged.id) {
+                    if (b.user.id !== this.players[1].id) {
                         b.reply({
                             content: this.locale.notYourChallenge,
                             flags: MessageFlags.Ephemeral,
@@ -113,7 +115,7 @@ export class MenuWaitPlayer {
                 })
                 .catch(() => {});
 
-            this.manager.cooldowns.delete(`${challenger.id}-${challenged.id}-invite`);
+            this.manager.cooldowns.delete(`${challenger.id}-${challenged.id}-${this.gameName}`);
             return { result: InviteResult.Timeout, interaction: this.interaction };
         }
 
@@ -130,11 +132,11 @@ export class MenuWaitPlayer {
                 ],
             });
 
-            this.manager.cooldowns.delete(`${challenger.id}-${challenged.id}-invite`);
+            this.manager.cooldowns.delete(`${challenger.id}-${challenged.id}-${this.gameName}`);
             return { result: InviteResult.Declined, interaction: this.interaction };
         }
 
-        this.manager.cooldowns.delete(`${challenger.id}-${challenged.id}-invite`);
+        this.manager.cooldowns.delete(`${challenger.id}-${challenged.id}-${this.gameName}`);
         return { result: InviteResult.Accepted, interaction: this.interaction };
     }
 
@@ -193,6 +195,8 @@ const BUTTONS = [
 export class MenuSelectDifficulty {
     private readonly manager: GameManager;
     private readonly interaction: RepliableInteraction;
+    private readonly gameName: GameNameType;
+    private readonly players: [User, User];
     private readonly locale: DifficultyLocale;
 
     /**
@@ -202,33 +206,38 @@ export class MenuSelectDifficulty {
     constructor(
         manager: GameManager,
         interaction: RepliableInteraction,
+        gameName: GameNameType,
+        players: [User, User],
         locale?: Locale
     ) {
         this.manager = manager;
         this.interaction = interaction;
+        this.gameName = gameName;
+        this.players = players;
         this.locale = getLang(locale).difficulty;
     }
 
     /**
      * Displays the selection menu and waits for the challenger's choice.
-     * @param players Tuple of [challenger, opponent].
      * @returns The chosen difficulty with the message to pass to `launch()`, or `null` on timeout.
      */
-    async waitForAnswer(players: [User, User]): Promise<{ difficulty: BotDifficulty; message: Message } | null> {            
+    async waitForAnswer(): Promise<{ difficulty: BotDifficulty; message: Message } | null> {
+        const [challenger, challenged] = this.players;
+
         const response = await this.interaction.followUp({
             components: [this.buildContainer()],
             flags: MessageFlags.IsComponentsV2,
             fetchReply: true,
         });
 
-        this.manager.cooldowns.add(`${players[0].id}-${players[1].id}-diff`, 45_000);
+        this.manager.cooldowns.add(`${challenger.id}-${challenged.id}-${this.gameName}`, 45_000);
 
         const btn = await response
             .awaitMessageComponent({
                 componentType: ComponentType.Button,
                 time: 45_000,
                 filter: b => {
-                    if (b.user.id !== players[0].id) {
+                    if (b.user.id !== challenger.id) {
                         b.reply({
                             content: this.locale.notYourChoice,
                             flags: MessageFlags.Ephemeral,
@@ -244,8 +253,8 @@ export class MenuSelectDifficulty {
             await response
                 .edit({ components: [this.buildContainer(true, this.locale.expired, COLOR_TIMEOUT)] })
                 .catch(() => {});
-            
-            this.manager.cooldowns.delete(`${players[0].id}-${players[1].id}-diff`);
+
+            this.manager.cooldowns.delete(`${challenger.id}-${challenged.id}-${this.gameName}`);
             return null;
         }
 
@@ -257,7 +266,7 @@ export class MenuSelectDifficulty {
             components: [this.buildContainer(true, this.locale.starting(label))],
         });
 
-        this.manager.cooldowns.delete(`${players[0].id}-${players[1].id}-diff`);
+        this.manager.cooldowns.delete(`${challenger.id}-${challenged.id}-${this.gameName}`);
         return { difficulty: found.value, message: response };
     }
 
@@ -340,6 +349,10 @@ export class CooldownsManager {
 
     static delete(key: string) {
         cooldowns.delete(key);
+    }
+
+    static replace(key: string, time: number) {
+        cooldowns.set(key, Date.now(), { ttl: time });
     }
 }
 
