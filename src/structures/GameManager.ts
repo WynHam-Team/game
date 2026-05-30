@@ -17,27 +17,28 @@ export class GameManager {
      * @param client Your bot's Discord.js client.
      * @param options Manager configuration options.
      */
-    constructor(client: Client, options: GameManagerOptions) {
+    constructor(client: Client, options?: GameManagerOptions) {
         this.valideOptions(client, options);
 
         this.client = client;
         this.options = {
             antiSpam: {
-                enable: options.antiSpam.enable,
-                time: options.antiSpam.time,
+                enable: options?.antiSpam?.enable ?? true,
+                time: options?.antiSpam?.time ?? 5_000,
             },
-            locale: options.locale ?? Locale.EnglishUS,
+            locale: options?.locale ?? Locale.EnglishUS,
         };
     }
 
     /** Validates the given options */
-    private valideOptions(client: Client, options: GameManagerOptions) {
+    private valideOptions(client: Client, options?: GameManagerOptions) {
         if (!client) throw new Error("Client is required");
-        if (!options) throw new Error("Options is required");
         const supportedLocales = Object.keys(locales);
 
-        if (options.locale && !supportedLocales.includes(options.locale)) throw new Error(`Locale "${options.locale}" is not supported. Available: ${supportedLocales.join(", ")}`);
-        if (options.antiSpam.enable && options.antiSpam.time <= 0) throw new Error("Time must be greater than 0");
+        if (options) {
+            if (options.locale && !supportedLocales.includes(options.locale)) throw new Error(`Locale "${options.locale}" is not supported. Available: ${supportedLocales.join(", ")}`);
+            if (options.antiSpam && !options.antiSpam.enable && (options.antiSpam.time ?? 5_000) <= 0) throw new Error("Time must be greater than 0");
+        }
     }
 
     /**
@@ -58,8 +59,11 @@ export class GameManager {
 
         const gameLocale = getLang(options.locale);
 
-        const { players: [player1, player2], players } = options;
-        if (this.options.antiSpam.enable) {
+        const {
+            players: [player1, player2],
+            players,
+        } = options;
+        if (this.options.antiSpam && this.options.antiSpam.enable && this.options.antiSpam.time) {
             const cacheKey = `${[player1.id, player2.id].sort().join("-")}`;
             const cachedGame = this.cooldowns.see(cacheKey, this.options.antiSpam.time);
             if (cachedGame) {

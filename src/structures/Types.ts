@@ -1,11 +1,12 @@
 import type { Locale, RepliableInteraction, User } from "discord.js";
-import type { WynHamLocales, InviteLocale, DifficultyLocale, ManagerLocale, TicTacToeLocale, Connect4Locale, RPSLocale, HangmanLocale } from "@/locales";
+import type { WynHamLocales } from "@/locales";
+export * from "@/locales";
 
 export interface GameManagerOptions {
-    /** Enable antispam — prevents the same user from starting two games within 15 minutes. Default: `true`. */
-    antiSpam: {
-        enable: boolean;
-        time: number;
+    /** Enable antispam — prevents the same user from starting two games within 15 minutes. Default: `true`. time in ms default: 5_000 */
+    antiSpam?: {
+        enable?: boolean;
+        time?: number;
     };
     /**
      * Default Discord locale for all games created by this manager.
@@ -16,7 +17,7 @@ export interface GameManagerOptions {
 }
 
 export interface IGame {
-    launch(interaction: RepliableInteraction | null): Promise<void>;
+    launch(): Promise<void>;
 }
 
 export enum GameNameType {
@@ -43,6 +44,11 @@ export enum Choice {
     Rock = "rock",
     Paper = "paper",
     Scissors = "scissors",
+}
+
+export enum InputType {
+    SelectMenu = "select",
+    Buttons = "buttons",
 }
 
 export interface Connect4Options {
@@ -76,8 +82,8 @@ export interface Connect4Options {
             /** Winning combination pieces. Default: `⚪` */
             win?: string;
         };
-        /** Column input mode. `"buttons"` (default) or `"select"` dropdown. */
-        inputType?: "buttons" | "select";
+        /** Column input mode. `InputType.Buttons` (default) or `InputType.SelectMenu` dropdown. */
+        inputType?: InputType;
     };
     /** Language settings. */
     lang?: {
@@ -115,8 +121,6 @@ export interface RPSOptions {
             /** Default: `✌️` */
             scissors?: string;
         };
-        /** Input mode. "buttons" (default) or "select" dropdown. */
-        inputType?: "buttons" | "select";
     };
     lang?: {
         /** Title displayed on the game board. Default: `"Rock Paper Scissors"` */
@@ -189,8 +193,6 @@ export interface HangmanOptions {
         inviteTitle?: string;
     };
 }
-
-export type { InviteLocale, DifficultyLocale, ManagerLocale, TicTacToeLocale, Connect4Locale, RPSLocale, HangmanLocale };
 
 export type GameOptionsType = Connect4Options | RPSOptions | TicTacToeOptions | HangmanOptions;
 

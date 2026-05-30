@@ -1,4 +1,4 @@
-import { GameNameType, type Connect4Options, type IGame, type GameManagerType, type Connect4Locale, type GameLocale } from "@/structures/Types";
+import { GameNameType, InputType, type Connect4Options, type IGame, type GameManagerType, type Connect4Locale, type GameLocale } from "@/structures/Types";
 
 import {
     ActionRowBuilder,
@@ -46,7 +46,7 @@ export default class Connect4 implements IGame {
     /** Active locale strings for this game instance. */
     private readonly loc: Connect4Locale;
     /** Method of input */
-    private readonly inputType: "buttons" | "select";
+    private readonly inputType: InputType;
     /** The game board */
     private readonly board = new Int8Array(ROWS * COLS);
     /** The height of each column */
@@ -83,7 +83,7 @@ export default class Connect4 implements IGame {
         const lang = options.lang ?? {};
         const theme = options.theme ?? {};
 
-        this.inputType = theme.inputType ?? "buttons";
+        this.inputType = theme.inputType ?? InputType.Buttons;
         this.colors = {
             play: theme.colors?.play ?? 0x5865f2,
             win: theme.colors?.win ?? 0xffd700,
