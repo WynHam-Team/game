@@ -1,5 +1,4 @@
-import { BotDifficulty, GameNameType, GameOptionsType, InviteResult } from "./Types";
-import type { InviteLocale, DifficultyLocale, GameLocale } from "@/locales/types";
+import { InviteResult, type InviteLocale, type DifficultyLocale, type GameLocale, BotDifficulty, GameNameType, type GameOptionsType } from "./Types";
 import { locales } from "@/locales";
 
 import {
@@ -23,27 +22,28 @@ import { GameManager } from "./GameManager";
 
 /** Invite menu that waits for the challenged player's answer before starting the game. */
 export class MenuWaitPlayer {
+    /** The game manager */
     private readonly manager: GameManager;
+    /** The interaction */
     private readonly interaction: RepliableInteraction;
+    /** The game name */
     private readonly gameName: GameNameType;
+    /** The players */
     private readonly players: [User, User];
+    /** The data */
     private readonly data: { title: string };
+    /** The locale */
     private readonly locale: InviteLocale;
 
     /**
+     * @param manager The game manager
      * @param interaction An already-deferred interaction (deferReply already called).
-     * @param players Tuple of [challenger, challenged].
-     * @param data Display data for the menu.
+     * @param gameName The game name
+     * @param players Tuple of [challenger, challenged]
+     * @param data Display data for the menu
      * @param locale Invite locale strings. Default: `enUS.invite`.
      */
-    constructor(
-        manager: GameManager,
-        interaction: RepliableInteraction,
-        gameName: GameNameType,
-        players: [User, User],
-        data: { title: string },
-        locale?: Locale
-    ) {
+    constructor(manager: GameManager, interaction: RepliableInteraction, gameName: GameNameType, players: [User, User], data: { title: string }, locale?: Locale) {
         this.manager = manager;
         this.interaction = interaction;
         this.gameName = gameName;
@@ -69,14 +69,7 @@ export class MenuWaitPlayer {
         const [challenger, challenged] = this.players;
 
         const response = await this.interaction.followUp({
-            components: [
-                this.buildInviteContainer(
-                    challenger,
-                    challenged,
-                    this.locale.question(`<@${challenged.id}>`),
-                    Colors.Green
-                ),
-            ],
+            components: [this.buildInviteContainer(challenger, challenged, this.locale.question(`<@${challenged.id}>`), Colors.Green)],
             flags: MessageFlags.IsComponentsV2,
             fetchReply: true,
         });
@@ -103,15 +96,7 @@ export class MenuWaitPlayer {
         if (!btn) {
             await this.interaction
                 .editReply({
-                    components: [
-                        this.buildInviteContainer(
-                            challenger,
-                            challenged,
-                            `⏱️ ${this.locale.timeout(challenged.username)}`,
-                            Colors.Red,
-                            true
-                        ),
-                    ],
+                    components: [this.buildInviteContainer(challenger, challenged, `⏱️ ${this.locale.timeout(challenged.username)}`, Colors.Red, true)],
                 })
                 .catch(() => {});
 
@@ -121,15 +106,7 @@ export class MenuWaitPlayer {
 
         if (btn.customId === "c4_decline") {
             await btn.update({
-                components: [
-                    this.buildInviteContainer(
-                        challenger,
-                        challenged,
-                        this.locale.declined(challenged.username),
-                        Colors.Red,
-                        true
-                    ),
-                ],
+                components: [this.buildInviteContainer(challenger, challenged, this.locale.declined(challenged.username), Colors.Red, true)],
             });
 
             this.manager.cooldowns.delete(`${challenger.id}-${challenged.id}-${this.gameName}`);
@@ -139,36 +116,16 @@ export class MenuWaitPlayer {
         return { result: InviteResult.Accepted, interaction: this.interaction };
     }
 
-    private buildInviteContainer(
-        challenger: User,
-        challenged: User,
-        status: string,
-        color: number,
-        disabled = false
-    ): ContainerBuilder {
+    private buildInviteContainer(challenger: User, challenged: User, status: string, color: number, disabled = false): ContainerBuilder {
         return new ContainerBuilder()
             .setAccentColor(color)
             .addTextDisplayComponents(new TextDisplayBuilder().setContent(`## ⚔️ ${this.data.title}`))
-            .addTextDisplayComponents(
-                new TextDisplayBuilder().setContent(
-                    `🔴 **${challenger.username}** challenges 🟡 **${challenged.username}**!\n\n${status}`
-                )
-            )
+            .addTextDisplayComponents(new TextDisplayBuilder().setContent(`🔴 **${challenger.username}** challenges 🟡 **${challenged.username}**!\n\n${status}`))
             .addSeparatorComponents(new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small))
             .addActionRowComponents(
                 new ActionRowBuilder<ButtonBuilder>().addComponents(
-                    new ButtonBuilder()
-                        .setCustomId("c4_accept")
-                        .setLabel(this.locale.accept)
-                        .setEmoji("✅")
-                        .setStyle(ButtonStyle.Success)
-                        .setDisabled(disabled),
-                    new ButtonBuilder()
-                        .setCustomId("c4_decline")
-                        .setLabel(this.locale.decline)
-                        .setEmoji("❌")
-                        .setStyle(ButtonStyle.Danger)
-                        .setDisabled(disabled)
+                    new ButtonBuilder().setCustomId("c4_accept").setLabel(this.locale.accept).setEmoji("✅").setStyle(ButtonStyle.Success).setDisabled(disabled),
+                    new ButtonBuilder().setCustomId("c4_decline").setLabel(this.locale.decline).setEmoji("❌").setStyle(ButtonStyle.Danger).setDisabled(disabled)
                 )
             );
     }
@@ -178,15 +135,15 @@ const COLOR_DEFAULT = 0x5865f2;
 const COLOR_TIMEOUT = 0x808080;
 
 const BUTTONS = [
-    { id: "diff_easy", emoji: "😴", style: ButtonStyle.Success, value: BotDifficulty.Easy, key: "easy" as const },
-    { id: "diff_normal", emoji: "😐", style: ButtonStyle.Primary, value: BotDifficulty.Normal, key: "normal" as const },
-    { id: "diff_hard", emoji: "😤", style: ButtonStyle.Secondary, value: BotDifficulty.Hard, key: "hard" as const },
+    { id: "diff_easy", emoji: "😴", style: ButtonStyle.Success, value: BotDifficulty.Easy, key: "easy" },
+    { id: "diff_normal", emoji: "😐", style: ButtonStyle.Primary, value: BotDifficulty.Normal, key: "normal" },
+    { id: "diff_hard", emoji: "😤", style: ButtonStyle.Secondary, value: BotDifficulty.Hard, key: "hard" },
     {
         id: "diff_impossible",
         emoji: "💀",
         style: ButtonStyle.Danger,
         value: BotDifficulty.Impossible,
-        key: "impossible" as const,
+        key: "impossible",
     },
 ] as const;
 
@@ -202,13 +159,7 @@ export class MenuSelectDifficulty {
      * @param interaction An already-deferred interaction (deferReply already called).
      * @param locale Difficulty locale strings. Default: `enUS.difficulty`.
      */
-    constructor(
-        manager: GameManager,
-        interaction: RepliableInteraction,
-        gameName: GameNameType,
-        players: [User, User],
-        locale?: Locale
-    ) {
+    constructor(manager: GameManager, interaction: RepliableInteraction, gameName: GameNameType, players: [User, User], locale?: Locale) {
         this.manager = manager;
         this.interaction = interaction;
         this.gameName = gameName;
@@ -249,9 +200,7 @@ export class MenuSelectDifficulty {
             .catch(() => null);
 
         if (!btn) {
-            await response
-                .edit({ components: [this.buildContainer(true, this.locale.expired, COLOR_TIMEOUT)] })
-                .catch(() => {});
+            await response.edit({ components: [this.buildContainer(true, this.locale.expired, COLOR_TIMEOUT)] }).catch(() => {});
 
             this.manager.cooldowns.delete(`${challenger.id}-${challenged.id}-${this.gameName}`);
             return null;
@@ -268,11 +217,7 @@ export class MenuSelectDifficulty {
         return { difficulty: found.value, message: response };
     }
 
-    private buildContainer(
-        disabled = false,
-        status = this.locale.selectPrompt,
-        color = COLOR_DEFAULT
-    ): ContainerBuilder {
+    private buildContainer(disabled = false, status = this.locale.selectPrompt, color = COLOR_DEFAULT): ContainerBuilder {
         return new ContainerBuilder()
             .setAccentColor(color)
             .addTextDisplayComponents(new TextDisplayBuilder().setContent(this.locale.title))
@@ -280,14 +225,7 @@ export class MenuSelectDifficulty {
             .addSeparatorComponents(new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small))
             .addActionRowComponents(
                 new ActionRowBuilder<ButtonBuilder>().addComponents(
-                    ...BUTTONS.map(b =>
-                        new ButtonBuilder()
-                            .setCustomId(b.id)
-                            .setLabel(this.locale[b.key])
-                            .setEmoji(b.emoji)
-                            .setStyle(b.style)
-                            .setDisabled(disabled)
-                    )
+                    ...BUTTONS.map(b => new ButtonBuilder().setCustomId(b.id).setLabel(this.locale[b.key]).setEmoji(b.emoji).setStyle(b.style).setDisabled(disabled))
                 )
             );
     }
@@ -299,14 +237,8 @@ export function gameCheck(options: GameOptionsType) {
     }
 
     if (options.turnTimeout) {
-        if (options.turnTimeout < 15)
-            throw new Error(
-                `The "turnTimeout" parameter must be greater than or equal to 15 (received: ${options.turnTimeout})`
-            );
-        if (options.turnTimeout > 360)
-            throw new Error(
-                `The "turnTimeout" parameter must be less than or equal to 360 (received: ${options.turnTimeout})`
-            );
+        if (options.turnTimeout < 15) throw new Error(`The "turnTimeout" parameter must be greater than or equal to 15 (received: ${options.turnTimeout})`);
+        if (options.turnTimeout > 360) throw new Error(`The "turnTimeout" parameter must be less than or equal to 360 (received: ${options.turnTimeout})`);
     }
 }
 

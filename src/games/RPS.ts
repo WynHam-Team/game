@@ -1,6 +1,5 @@
-import type { RPSOptions, IGame } from "@/structures/Types";
-import { Choice, GameNameType } from "@/structures/Types";
-import type { GameLocale, RPSLocale } from "@/locales/types";
+import { Choice, GameNameType, type RPSOptions, type IGame, type GameLocale, type RPSLocale, type GameManagerType } from "@/structures/Types";
+
 import {
     ActionRowBuilder,
     ButtonBuilder,
@@ -17,7 +16,6 @@ import {
     User,
     InteractionCollector,
 } from "discord.js";
-import { GameManager } from "@/structures/GameManager";
 
 /**
  * Maps each {@link Choice} to the choice it defeats.
@@ -57,49 +55,37 @@ const CHOICES: Choice[] = [Choice.Rock, Choice.Paper, Choice.Scissors];
  * ```
  */
 export default class RPS implements IGame {
+    /** The name of the game */
     public readonly gameName = GameNameType.RPS;
-
-    private readonly manager: GameManager;
+    /** Manager of the game */
+    private readonly manager: GameManagerType;
     /** The original interaction used to edit the game reply. */
-    private readonly interaction: RepliableInteraction;
-
+    private interaction: RepliableInteraction;
     /** The two players participating in the game, as a fixed-size tuple. */
     private readonly players: [User, User];
-
     /** Accent colors for each game state (playing / win / draw). */
     private readonly colors: { play: number; win: number; draw: number };
-
     /** Emoji overrides for each choice, displayed on buttons and in the result. */
     private readonly emojis: Record<Choice, string>;
-
     /** Title displayed at the top of the game container. */
     private readonly title: string;
-
     /** Active locale strings for this game instance. */
     private readonly loc: RPSLocale;
-
     /** Localized labels for each choice, built from locale at construction. */
     private readonly labels: Record<Choice, string>;
-
-    /**
-     * The active button collector. Stored so it can be stopped early
-     * (e.g. after both players have chosen or on timeout).
-     */
+    /** The active button collector. */
     private collector: InteractionCollector<ButtonInteraction> | null = null;
-
-    /**
-     * The choices made by each player. `null` means the player has not
-     * chosen yet. Index 0 corresponds to `players[0]`, index 1 to `players[1]`.
-     */
+    /** The choices made by each player. `null` means the player has not chosen yet. Index 0 corresponds to `players[0]`, index 1 to `players[1]`.*/
     private choices: [Choice | null, Choice | null] = [null, null];
 
     /**
      * Creates a new Rock Paper Scissors game instance.
-     *
+     * @param manager - Manager of the game.
      * @param interaction - The repliable interaction that initiated the game.
      * @param options - Configuration options (players, lang, theme).
+     * @param gameLocale - Locale strings for this game instance.
      */
-    constructor(manager: GameManager, interaction: RepliableInteraction, options: RPSOptions, gameLocale: GameLocale) {
+    constructor(manager: GameManagerType, interaction: RepliableInteraction, options: RPSOptions, gameLocale: GameLocale) {
         this.manager = manager;
         this.interaction = interaction;
         this.players = options.players;
@@ -160,7 +146,9 @@ export default class RPS implements IGame {
         });
 
         this.collector.on("collect", (btn: ButtonInteraction) => this.handleButton(btn));
-        this.collector.on("end", () => this.handleEnd());
+        this.collector.on("end", async (_, reason) => {
+            if (reason === "time") return void (await this.handleEnd());
+        });
     }
 
     /**
@@ -175,14 +163,15 @@ export default class RPS implements IGame {
      */
     private async handleButton(components: ButtonInteraction): Promise<void> {
         await components.deferUpdate();
+        this.interaction = components;
 
         const idx = this.players.findIndex(p => p.id === components.user.id) as 0 | 1;
 
         if (this.choices[idx] !== null) {
-            return void components.followUp({
+            return void (await components.followUp({
                 embeds: [{ description: this.loc.alreadyChose, color: Colors.Red }],
                 flags: MessageFlags.Ephemeral,
-            });
+            }));
         }
 
         const choice = components.customId.split("_")[1] as Choice;
@@ -205,15 +194,15 @@ export default class RPS implements IGame {
         }
 
         if (this.choices[0] !== null && this.choices[1] !== null) {
-            await this.resolve();
+            return void (await this.resolve());
         } else {
             this.collector?.resetTimer();
             this.manager.cooldowns.reset(`${this.players[0].id}-${this.players[1].id}-${this.gameName}`, 120_000);
 
-            await this.interaction.editReply({
+            return void (await this.interaction.editReply({
                 components: [this.buildContainer(this.loc.waiting(this.players[idx].username), this.colors.play)],
                 flags: MessageFlags.IsComponentsV2,
-            });
+            }));
         }
     }
 
@@ -300,22 +289,13 @@ export default class RPS implements IGame {
     private buildContainer(status: string, color: number, disabled = false): ContainerBuilder {
         const [p1, p2] = this.players;
         const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
-            ...CHOICES.map(c =>
-                new ButtonBuilder()
-                    .setCustomId(`rps_${c}`)
-                    .setLabel(this.labels[c])
-                    .setEmoji(this.emojis[c])
-                    .setStyle(ButtonStyle.Secondary)
-                    .setDisabled(disabled)
-            )
+            ...CHOICES.map(c => new ButtonBuilder().setCustomId(`rps_${c}`).setLabel(this.labels[c]).setEmoji(this.emojis[c]).setStyle(ButtonStyle.Secondary).setDisabled(disabled))
         );
 
         return new ContainerBuilder()
             .setAccentColor(color)
             .addTextDisplayComponents(new TextDisplayBuilder().setContent(`## ${this.title}`))
-            .addTextDisplayComponents(
-                new TextDisplayBuilder().setContent(`**${p1!.username}**  vs  **${p2!.username}**`)
-            )
+            .addTextDisplayComponents(new TextDisplayBuilder().setContent(`**${p1.username}**  vs  **${p2.username}**`))
             .addSeparatorComponents(new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small))
             .addTextDisplayComponents(new TextDisplayBuilder().setContent(status))
             .addActionRowComponents(row);

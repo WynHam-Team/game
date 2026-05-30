@@ -1,7 +1,5 @@
-import { GameNameType, type HangmanOptions, type IGame } from "@/structures/Types";
-import type { GameLocale, HangmanLocale } from "@/locales/types";
+import { GameNameType, type HangmanOptions, type IGame, type GameLocale, type HangmanLocale, type GameManagerType } from "@/structures/Types";
 import * as varHang from "@/variables";
-
 import {
     ActionRowBuilder,
     ContainerBuilder,
@@ -23,7 +21,6 @@ import {
     InteractionCollector,
     ModalSubmitInteraction,
 } from "discord.js";
-import { GameManager } from "@/structures/GameManager";
 
 /**
  * Hangman game implementation for Discord using Components V2.
@@ -45,60 +42,45 @@ import { GameManager } from "@/structures/GameManager";
  * ```
  */
 export default class Hangman implements IGame {
+    /** The name of the game */
     public readonly gameName = GameNameType.Hangman;
-
-    private readonly manager: GameManager;
+    /** Manager of the game */
+    private readonly manager: GameManagerType;
     /** The original slash command / component interaction used to edit the reply. */
-    private readonly interaction: RepliableInteraction;
-
+    private interaction: RepliableInteraction;
     /** The two players participating in the game, as a fixed-size tuple. */
     private readonly players: [User, User];
-
     /** Accent colors for each game state (playing / win / lose). */
     private readonly colors: { play: number; win: number; lose: number };
-
     /** Title displayed at the top of the game container. */
     private readonly title: string;
-
     /** Maximum number of wrong guesses allowed before the game is lost. Must be < 10. */
     private readonly lifeCount: number;
-
     /** Active locale strings for this game instance. */
     private readonly loc: HangmanLocale;
-
     /** Index of the player whose turn it currently is (0 or 1). */
     private currentPlayer: 0 | 1 = 0;
-
     /** The secret word to guess, randomly selected from the locale word list. */
     private readonly word: string;
-
     /** Set of letters already guessed (correct or not). */
     private readonly guessed = new Set<string>();
-
     /** Current number of wrong letter guesses. */
     private wrongCount = 0;
-
+    /** Whether a modal is currently open */
     private isModal: boolean = false;
-
-    /**
-     * The active component collector. Stored so it can be stopped early
-     * (e.g. on win, loss, or cleanup).
-     */
+    /** The active component collector. Stored so it can be stopped early (e.g. on win, loss, or cleanup). */
     private collector: InteractionCollector<any> | null = null;
 
     /**
      * Creates a new Hangman game instance.
      *
+     * @param manager - Manager of the game.
      * @param interaction - The repliable interaction that initiated the game.
      * @param options - Configuration options (players, lifeCount, locale, theme).
+     * @param gameLocale - Locale strings for this game instance.
      * @throws {Error} If `lifeCount` is >= 10.
      */
-    constructor(
-        manager: GameManager,
-        interaction: RepliableInteraction,
-        options: HangmanOptions,
-        gameLocale: GameLocale
-    ) {
+    constructor(manager: GameManagerType, interaction: RepliableInteraction, options: HangmanOptions, gameLocale: GameLocale) {
         this.manager = manager;
         this.interaction = interaction;
         this.players = options.players;
@@ -111,9 +93,9 @@ export default class Hangman implements IGame {
             win: theme.colors?.win ?? 0xffd700,
             lose: theme.colors?.lose ?? 0x808080,
         };
+
         this.lifeCount = options?.lifeCount ?? 6;
-        if (this.lifeCount >= 10)
-            throw new Error(`The parameter "lifeCount" must be lower than 10 (received: ${this.lifeCount})`);
+        if (this.lifeCount >= 10) throw new Error(`The parameter "lifeCount" must be lower than 10 (received: ${this.lifeCount})`);
 
         this.title = options.lang?.title ?? this.loc.title;
         this.word = this.loc.words[Math.floor(Math.random() * this.loc.words.length)]!;
@@ -144,29 +126,27 @@ export default class Hangman implements IGame {
      *
      * @param components - The incoming interaction (select menu, button, or modal submit).
      */
-    private async handleComponents(
-        components: StringSelectMenuInteraction | ButtonInteraction | ModalSubmitInteraction
-    ): Promise<void> {
+    private async handleComponents(components: StringSelectMenuInteraction | ButtonInteraction | ModalSubmitInteraction): Promise<void> {
         const player = this.players[this.currentPlayer]!;
 
         if (components.isStringSelectMenu()) {
             await components.deferUpdate();
+            this.interaction = components;
 
             if (components.user.id !== player.id) {
-                return void components.followUp({
+                return void (await this.interaction.followUp({
                     embeds: [{ description: this.loc.notYourTurn, color: Colors.Red }],
                     flags: MessageFlags.Ephemeral,
-                });
+                }));
             }
 
             const letter = components.values[0]!.toUpperCase();
 
             if (this.guessed.has(letter)) {
-                await components.followUp({
+                return void (await this.interaction.followUp({
                     embeds: [{ description: this.loc.alreadyGuessed(letter), color: Colors.Red }],
                     flags: MessageFlags.Ephemeral,
-                });
-                return;
+                }));
             }
 
             this.guessed.add(letter);
@@ -175,20 +155,18 @@ export default class Hangman implements IGame {
             // Check win condition
             const wordKnown = this.word.split("").every(l => this.guessed.has(l));
             if (wordKnown) {
-                await this.interaction.editReply({
-                    components: [this.buildContainer(this.loc.win(player.username, this.word), this.colors.win, true)],
-                });
                 this.cleanup();
-                return;
+                return void (await this.interaction.editReply({
+                    components: [this.buildContainer(this.loc.win(player.username, this.word), this.colors.win, true)],
+                }));
             }
 
             // Check loss condition
             if (this.wrongCount >= this.lifeCount) {
-                await this.interaction.editReply({
-                    components: [this.buildContainer(this.loc.lose(this.word), this.colors.lose, true)],
-                });
                 this.cleanup();
-                return;
+                return void (await this.interaction.editReply({
+                    components: [this.buildContainer(this.loc.lose(this.word), this.colors.lose, true)],
+                }));
             }
 
             this.manager.cooldowns.reset(`${this.players[0].id}-${this.players[1].id}-${this.gameName}`, 300_000);
@@ -202,13 +180,11 @@ export default class Hangman implements IGame {
                 components: [this.buildContainer(this.loc.turn(next.username))],
             });
         } else if (components.isButton()) {
-            //await components.deferUpdate();
-
             if (components.user.id !== player.id) {
-                return void components.reply({
+                return void (await this.interaction.followUp({
                     embeds: [{ description: this.loc.notYourTurn, color: Colors.Red }],
                     flags: MessageFlags.Ephemeral,
-                });
+                }));
             }
 
             await components.showModal(this.buildModalWord());
@@ -224,22 +200,19 @@ export default class Hangman implements IGame {
 
             const guess = modalSubmit.fields.getTextInputValue("value").toUpperCase().trim();
             if (guess === this.word) {
-                // Correct full-word guess → win
-                await this.interaction.editReply({
-                    components: [this.buildContainer(this.loc.win(player.username, this.word), this.colors.win, true)],
-                });
                 this.cleanup();
+                return void (await this.interaction.editReply({
+                    components: [this.buildContainer(this.loc.win(player.username, this.word), this.colors.win, true)],
+                }));
             } else {
-                // Wrong full-word guess → penalise and switch turn
                 this.wrongCount += 2;
                 this.guessed.add(guess);
 
                 if (this.wrongCount >= this.lifeCount) {
-                    await this.interaction.editReply({
-                        components: [this.buildContainer(this.loc.lose(this.word), this.colors.lose, true)],
-                    });
                     this.cleanup();
-                    return;
+                    return void (await this.interaction.editReply({
+                        components: [this.buildContainer(this.loc.lose(this.word), this.colors.lose, true)],
+                    }));
                 }
 
                 this.manager.cooldowns.reset(`${this.players[0].id}-${this.players[1].id}-${this.gameName}`, 300_000);
@@ -297,12 +270,7 @@ export default class Hangman implements IGame {
             if (menuAM) base.addActionRowComponents(menuAM);
             if (menuNZ) base.addActionRowComponents(menuNZ);
             base.addActionRowComponents(
-                new ActionRowBuilder<ButtonBuilder>().addComponents(
-                    new ButtonBuilder()
-                        .setCustomId("hangman_guess")
-                        .setLabel(this.loc.guessButton)
-                        .setStyle(ButtonStyle.Primary)
-                )
+                new ActionRowBuilder<ButtonBuilder>().addComponents(new ButtonBuilder().setCustomId("hangman_guess").setLabel(this.loc.guessButton).setStyle(ButtonStyle.Primary))
             );
         }
         return base;
@@ -319,11 +287,7 @@ export default class Hangman implements IGame {
      * @param letters - A string of letters to include (e.g. `"ABCDEFGHIJKLM"`).
      * @returns An `ActionRowBuilder` containing the menu, or `null` if empty.
      */
-    private buildLetterMenu(
-        id: string,
-        placeholder: string,
-        letters: string
-    ): ActionRowBuilder<StringSelectMenuBuilder> | null {
+    private buildLetterMenu(id: string, placeholder: string, letters: string): ActionRowBuilder<StringSelectMenuBuilder> | null {
         const available = letters.split("").filter(l => !this.guessed.has(l));
         if (available.length === 0) return null;
 
@@ -344,16 +308,9 @@ export default class Hangman implements IGame {
      * @returns A fully configured `ModalBuilder`.
      */
     private buildModalWord() {
-        const textInputWord = new TextInputBuilder()
-            .setCustomId("value")
-            .setStyle(TextInputStyle.Paragraph)
-            .setMaxLength(100)
-            .setMinLength(1);
+        const textInputWord = new TextInputBuilder().setCustomId("value").setStyle(TextInputStyle.Paragraph).setMaxLength(100).setMinLength(1);
         const labelWord = new LabelBuilder().setLabel(this.loc.modalLabel).setTextInputComponent(textInputWord);
-        const modal = new ModalBuilder()
-            .setTitle(this.loc.modalTitle)
-            .setCustomId("hangman_mdl")
-            .setLabelComponents(labelWord);
+        const modal = new ModalBuilder().setTitle(this.loc.modalTitle).setCustomId("hangman_mdl").setLabelComponents(labelWord);
         return modal;
     }
 
@@ -377,9 +334,9 @@ export default class Hangman implements IGame {
 
         this.collector = message.createMessageComponentCollector({
             time: 300_000,
-            filter: sel => {
-                if (this.players.some(p => p.id === sel.user.id)) return true;
-                sel.reply({
+            filter: i => {
+                if (this.players.some(p => p.id === i.user.id)) return true;
+                i.reply({
                     embeds: [{ description: this.loc.notYourGame, color: Colors.Red }],
                     flags: MessageFlags.Ephemeral,
                 });
@@ -387,9 +344,7 @@ export default class Hangman implements IGame {
             },
         });
 
-        this.collector.on("collect", (sel: StringSelectMenuInteraction | ModalSubmitInteraction | ButtonInteraction) =>
-            this.handleComponents(sel)
-        );
+        this.collector.on("collect", (i: StringSelectMenuInteraction | ModalSubmitInteraction | ButtonInteraction) => this.handleComponents(i));
 
         this.collector.on("end", async (_, reason) => {
             if (reason === "time") {

@@ -1,6 +1,4 @@
-import { GameNameType, type Connect4Options, type IGame } from "@/structures/Types";
-import type { Connect4Locale, GameLocale } from "@/locales/types";
-import { locales } from "@/locales";
+import { GameNameType, type Connect4Options, type IGame, type GameManagerType, type Connect4Locale, type GameLocale } from "@/structures/Types";
 
 import {
     ActionRowBuilder,
@@ -19,7 +17,6 @@ import {
     RepliableInteraction,
     InteractionCollector,
 } from "discord.js";
-import { GameManager } from "@/structures/GameManager";
 
 const DIRECTIONS = [
     [0, 1],
@@ -32,34 +29,50 @@ const ROWS = 6;
 const COLS = 7;
 
 export default class Connect4 implements IGame {
+    /** The name of the game */
     public readonly gameName = GameNameType.Connect4;
-
-    private readonly manager: GameManager;
-    private readonly interaction: RepliableInteraction;
+    /** Manager of the game */
+    private readonly manager: GameManagerType;
+    /** The original interaction used to edit the game reply. */
+    private interaction: RepliableInteraction;
+    /** The two players participating in the game */
     private readonly players: [User, User];
+    /** Colors for each game state */
     private readonly colors: { play: number; win: number; draw: number };
+    /** Emojis for each player and cell */
     private readonly emojis: { p1: string; p2: string; empty: string; win: string };
+    /** Title displayed at the top of the game */
     private readonly title: string;
+    /** Active locale strings for this game instance. */
     private readonly loc: Connect4Locale;
+    /** Method of input */
     private readonly inputType: "buttons" | "select";
-
+    /** The game board */
     private readonly board = new Int8Array(ROWS * COLS);
+    /** The height of each column */
     private readonly heights = new Int8Array(COLS).fill(ROWS - 1);
+    /** The win mask */
     private readonly winMask = new Uint8Array(ROWS * COLS);
+    /** Timeout for each turn */
     private readonly turnTimeout: number;
-
+    /** Current player */
     private currentPlayer: 0 | 1;
+    /** Timer for each turn */
     private turnTimer: ReturnType<typeof setTimeout> | null = null;
+    /** Consecutive misses for the current player */
     private consecutiveMisses = 0;
-
+    /** Collector for the game */
     private collector: InteractionCollector<any> | null = null;
 
-    constructor(
-        manager: GameManager,
-        interaction: RepliableInteraction,
-        options: Connect4Options,
-        gameLocale: GameLocale
-    ) {
+    /**
+     * Creates a new Connect4 game instance.
+     *
+     * @param manager - Manager of the game.
+     * @param interaction - The repliable interaction that initiated the game.
+     * @param options - Configuration options (players, lang, theme).
+     * @param gameLocale - Locale strings for this game instance.
+     */
+    constructor(manager: GameManagerType, interaction: RepliableInteraction, options: Connect4Options, gameLocale: GameLocale) {
         this.manager = manager;
         this.interaction = interaction;
         this.players = options.players;
@@ -83,13 +96,6 @@ export default class Connect4 implements IGame {
             win: theme.emojis?.win ?? "⚪",
         };
         this.title = lang.title ?? this.loc.title;
-    }
-
-    private async notPlayer(interaction: ButtonInteraction | StringSelectMenuInteraction): Promise<void> {
-        await interaction.followUp({
-            embeds: [{ description: this.loc.notYourGame, color: Colors.Red }],
-            flags: MessageFlags.Ephemeral,
-        });
     }
 
     private cellEmoji(cell: number): string {
@@ -171,18 +177,11 @@ export default class Connect4 implements IGame {
     private createSelectMenu(disabled = false): ActionRowBuilder<StringSelectMenuBuilder>[] {
         const options: StringSelectMenuOptionBuilder[] = [];
         if (disabled) {
-            for (let c = 0; c < COLS; c++)
-                options.push(new StringSelectMenuOptionBuilder().setLabel(this.loc.column(c + 1)).setValue(`${c}`));
+            for (let c = 0; c < COLS; c++) options.push(new StringSelectMenuOptionBuilder().setLabel(this.loc.column(c + 1)).setValue(`${c}`));
         } else {
-            for (let c = 0; c < COLS; c++)
-                if (this.heights[c]! >= 0)
-                    options.push(new StringSelectMenuOptionBuilder().setLabel(this.loc.column(c + 1)).setValue(`${c}`));
+            for (let c = 0; c < COLS; c++) if (this.heights[c]! >= 0) options.push(new StringSelectMenuOptionBuilder().setLabel(this.loc.column(c + 1)).setValue(`${c}`));
         }
-        const menu = new StringSelectMenuBuilder()
-            .setCustomId("c4_select")
-            .setPlaceholder(this.loc.choosePlaceholder)
-            .addOptions(options)
-            .setDisabled(disabled);
+        const menu = new StringSelectMenuBuilder().setCustomId("c4_select").setPlaceholder(this.loc.choosePlaceholder).addOptions(options).setDisabled(disabled);
         return [new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(menu)];
     }
 
@@ -191,16 +190,12 @@ export default class Connect4 implements IGame {
         const base = new ContainerBuilder()
             .setAccentColor(color)
             .addTextDisplayComponents(text => text.setContent(`## ${this.title}`))
-            .addTextDisplayComponents(text =>
-                text.setContent(`${this.emojis.p1} **${p1.username}**  vs  ${this.emojis.p2} **${p2.username}**`)
-            )
+            .addTextDisplayComponents(text => text.setContent(`${this.emojis.p1} **${p1.username}**  vs  ${this.emojis.p2} **${p2.username}**`))
             .addSeparatorComponents(sep => sep.setDivider(true).setSpacing(SeparatorSpacingSize.Small))
             .addTextDisplayComponents(text => text.setContent(this.renderBoard()))
             .addSeparatorComponents(sep => sep.setDivider(true).setSpacing(SeparatorSpacingSize.Small))
             .addTextDisplayComponents(text => text.setContent(status));
-        return this.inputType === "select"
-            ? base.addActionRowComponents(...this.createSelectMenu(disabled))
-            : base.addActionRowComponents(...this.createButtons(disabled));
+        return this.inputType === "select" ? base.addActionRowComponents(...this.createSelectMenu(disabled)) : base.addActionRowComponents(...this.createButtons(disabled));
     }
 
     private startTurnTimer(): void {
@@ -225,12 +220,7 @@ export default class Connect4 implements IGame {
         const timestamp = String(Math.floor((Date.now() + this.turnTimeout) / 1000));
 
         await this.interaction.editReply({
-            components: [
-                this.buildContainer(
-                    this.loc.turnTimeout(this.cellEmoji(this.currentPlayer + 1), next.username, timestamp),
-                    this.colors.play
-                ),
-            ],
+            components: [this.buildContainer(this.loc.turnTimeout(this.cellEmoji(this.currentPlayer + 1), next.username, timestamp), this.colors.play)],
             flags: MessageFlags.IsComponentsV2,
         });
 
@@ -242,11 +232,7 @@ export default class Connect4 implements IGame {
 
         const firstPlayer = this.players[this.currentPlayer]!;
         const firstTimestamp = String(Math.floor((Date.now() + this.turnTimeout) / 1000));
-        const firstStatus = this.loc.firstTurn(
-            this.cellEmoji(this.currentPlayer + 1),
-            firstPlayer.username,
-            firstTimestamp
-        );
+        const firstStatus = this.loc.firstTurn(this.cellEmoji(this.currentPlayer + 1), firstPlayer.username, firstTimestamp);
 
         const message = await this.interaction.editReply({
             components: [this.buildContainer(firstStatus, this.colors.play)],
@@ -258,16 +244,16 @@ export default class Connect4 implements IGame {
             time: 300_000,
             filter: async i => {
                 if (this.players.some(p => p.id === i.user.id)) return true;
-                await this.notPlayer(i);
+                i.reply({
+                    embeds: [{ description: this.loc.notYourGame, color: Colors.Red }],
+                    flags: MessageFlags.Ephemeral,
+                });
                 return false;
             },
         });
 
         this.collector.on("collect", async interactionButton => {
-            const col =
-                this.inputType === "select"
-                    ? Number(interactionButton.values[0])
-                    : Number(interactionButton.customId.split("_")[1]);
+            const col = this.inputType === "select" ? Number(interactionButton.values[0]) : Number(interactionButton.customId.split("_")[1]);
             await this.playMove(col, interactionButton);
         });
 
@@ -283,12 +269,13 @@ export default class Connect4 implements IGame {
         this.startTurnTimer();
     }
 
-    private async playMove(col: number, interaction: ButtonInteraction | StringSelectMenuInteraction): Promise<void> {
-        await interaction.deferUpdate();
+    private async playMove(col: number, component: ButtonInteraction | StringSelectMenuInteraction): Promise<void> {
+        await component.deferUpdate();
+        this.interaction = component;
 
         const player = this.players[this.currentPlayer]!;
-        if (interaction.user.id !== player.id) {
-            return void (await interaction.followUp({
+        if (component.user.id !== player.id) {
+            return void (await this.interaction.followUp({
                 embeds: [{ description: this.loc.notYourTurn, color: Colors.Red }],
                 flags: MessageFlags.Ephemeral,
             }));
@@ -296,7 +283,7 @@ export default class Connect4 implements IGame {
 
         const row = this.drop(col);
         if (row === -1) {
-            return void (await interaction.followUp({
+            return void (await this.interaction.followUp({
                 embeds: [{ description: this.loc.columnFull, color: Colors.Red }],
                 flags: MessageFlags.Ephemeral,
             }));
@@ -305,20 +292,14 @@ export default class Connect4 implements IGame {
 
         if (this.checkWin(row, col)) {
             this.cleanup();
-            return void (await interaction.editReply({
-                components: [
-                    this.buildContainer(
-                        this.loc.win(this.cellEmoji(this.currentPlayer + 1), player.username),
-                        this.colors.win,
-                        true
-                    ),
-                ],
+            return void (await this.interaction.editReply({
+                components: [this.buildContainer(this.loc.win(this.cellEmoji(this.currentPlayer + 1), player.username), this.colors.win, true)],
             }));
         }
 
         if (this.isDraw()) {
             this.cleanup();
-            return void (await interaction.editReply({
+            return void (await this.interaction.editReply({
                 components: [this.buildContainer(this.loc.draw, this.colors.draw, true)],
             }));
         }
@@ -328,15 +309,10 @@ export default class Connect4 implements IGame {
         const timestamp = String(Math.floor((Date.now() + this.turnTimeout) / 1000));
 
         this.manager.cooldowns.reset(`${this.players[0].id}-${this.players[1].id}-${this.gameName}`, 300_000);
-        this.collector!.resetTimer();
+        this.collector?.resetTimer();
 
-        await interaction.editReply({
-            components: [
-                this.buildContainer(
-                    this.loc.turn(this.cellEmoji(this.currentPlayer + 1), next.username, timestamp),
-                    this.colors.play
-                ),
-            ],
+        await this.interaction.editReply({
+            components: [this.buildContainer(this.loc.turn(this.cellEmoji(this.currentPlayer + 1), next.username, timestamp), this.colors.play)],
         });
 
         this.startTurnTimer();

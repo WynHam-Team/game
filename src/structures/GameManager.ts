@@ -1,22 +1,17 @@
-import {
-    Connect4Options,
-    RPSOptions,
-    TicTacToeOptions,
-    HangmanOptions,
-    GameManagerOptions,
-    GameNameType,
-} from "@/structures/Types";
+import { type Connect4Options, type RPSOptions, type TicTacToeOptions, type HangmanOptions, type GameManagerOptions, type GameLocale, GameNameType } from "@/structures/Types";
 import { Client, Colors, Interaction, Locale, MessageFlags, User } from "discord.js";
 import { Connect4, RPS, TicTacToe, Hangman } from "@/games";
 import { MenuSelectDifficulty, MenuWaitPlayer, gameCheck, getLang } from "@/structures/Utils";
-import type { GameLocale } from "@/locales";
 import { CooldownsManager } from "./Utils";
+import { locales } from "@/locales";
 
 export class GameManager {
-    readonly client: Client;
-    readonly options: GameManagerOptions;
+    /** The bot's client instance. */
+    public readonly client: Client;
+    /** The manager's configuration options. */
+    public readonly options: GameManagerOptions;
+    /** Cooldowns manager */
     public readonly cooldowns = CooldownsManager;
-    private readonly defaultLocaleKey?: Locale;
 
     /**
      * @param client Your bot's Discord.js client.
@@ -31,16 +26,17 @@ export class GameManager {
                 enable: options.antiSpam.enable,
                 time: options.antiSpam.time,
             },
+            locale: options.locale ?? Locale.EnglishUS,
         };
-
-        if (options.locale) this.defaultLocaleKey = options.locale;
     }
 
     /** Validates the given options */
     private valideOptions(client: Client, options: GameManagerOptions) {
         if (!client) throw new Error("Client is required");
         if (!options) throw new Error("Options is required");
+        const supportedLocales = Object.keys(locales);
 
+        if (options.locale && !supportedLocales.includes(options.locale)) throw new Error(`Locale "${options.locale}" is not supported. Available: ${supportedLocales.join(", ")}`);
         if (options.antiSpam.enable && options.antiSpam.time <= 0) throw new Error("Time must be greater than 0");
     }
 
@@ -54,21 +50,17 @@ export class GameManager {
     createGame(gameName: GameNameType.RPS, interaction: Interaction, options: RPSOptions): Promise<void>;
     createGame(gameName: GameNameType.TicTacToe, interaction: Interaction, options: TicTacToeOptions): Promise<void>;
     createGame(gameName: GameNameType.Hangman, interaction: Interaction, options: HangmanOptions): Promise<void>;
-    async createGame(
-        gameName: GameNameType,
-        interaction: Interaction,
-        options: Connect4Options | RPSOptions | TicTacToeOptions | HangmanOptions
-    ): Promise<void> {
+    async createGame(gameName: GameNameType, interaction: Interaction, options: Connect4Options | RPSOptions | TicTacToeOptions | HangmanOptions): Promise<void> {
         if (!interaction.isRepliable()) throw new Error("Interaction is not repliable.");
         if (!interaction.deferred && !interaction.replied) await interaction.deferReply();
 
         gameCheck(options);
 
-        const gameLocale = getLang(options.locale ?? this.defaultLocaleKey);
+        const gameLocale = getLang(options.locale);
 
-        const { players } = options;
+        const { players: [player1, player2], players } = options;
         if (this.options.antiSpam.enable) {
-            const cacheKey = `${[players[0].id, players[1].id].sort().join("-")}`;
+            const cacheKey = `${[player1.id, player2.id].sort().join("-")}`;
             const cachedGame = this.cooldowns.see(cacheKey, this.options.antiSpam.time);
             if (cachedGame) {
                 return void (await interaction.followUp({
@@ -84,7 +76,7 @@ export class GameManager {
                 const validate = await this.validatePlayers(interaction, players, gameLocale);
                 if (!validate) return;
 
-                if (this.cooldowns.see(`${players[0].id}-${players[1].id}-${GameNameType.Connect4}`, 45_000)) return;
+                if (this.cooldowns.see(`${player1.id}-${player2.id}-${GameNameType.Connect4}`, 45_000)) return;
                 const opt = options as Connect4Options;
                 const menuWait = new MenuWaitPlayer(
                     this,
@@ -103,14 +95,14 @@ export class GameManager {
             }
 
             case GameNameType.RPS: {
-                const validate = await this.validatePlayers(interaction, players, gameLocale);
-                if (!validate) return;
-
                 const opt = options as RPSOptions;
-                if (players[1].bot) {
+                if (player2.bot) {
                     await new RPS(this, interaction, opt, gameLocale).launch();
                 } else {
-                    if (this.cooldowns.see(`${players[0].id}-${players[1].id}-${GameNameType.RPS}`, 45_000)) return;
+                    const validate = await this.validatePlayers(interaction, players, gameLocale);
+                    if (!validate) return;
+
+                    if (this.cooldowns.see(`${player1.id}-${player2.id}-${GameNameType.RPS}`, 45_000)) return;
                     const menuWait = new MenuWaitPlayer(
                         this,
                         interaction,
@@ -129,23 +121,17 @@ export class GameManager {
             }
 
             case GameNameType.TicTacToe: {
-                const validate = await this.validatePlayers(interaction, players, gameLocale);
-                if (!validate) return;
-
                 const opt = options as TicTacToeOptions;
-                if (players[1].bot) {
-                    if (this.cooldowns.see(`${players[0].id}-${players[1].id}-${GameNameType.TicTacToe}`, 45_000)) return;
-                    const diff = await new MenuSelectDifficulty(
-                        this,
-                        interaction,
-                        GameNameType.TicTacToe,
-                        players,
-                        opt.locale
-                    ).waitForAnswer();
+                if (player2.bot) {
+                    if (this.cooldowns.see(`${player1.id}-${player2.id}-${GameNameType.TicTacToe}`, 45_000)) return;
+                    const diff = await new MenuSelectDifficulty(this, interaction, GameNameType.TicTacToe, players, opt.locale).waitForAnswer();
                     if (!diff) break;
-                    await new TicTacToe(this, interaction, opt, gameLocale).launch();
+                    await new TicTacToe(this, interaction, { ...opt, difficulty: diff.difficulty }, gameLocale).launch();
                 } else {
-                    if (this.cooldowns.see(`${players[0].id}-${players[1].id}-${GameNameType.TicTacToe}`, 45_000)) return;
+                    const validate = await this.validatePlayers(interaction, players, gameLocale);
+                    if (!validate) return;
+
+                    if (this.cooldowns.see(`${player1.id}-${player2.id}-${GameNameType.TicTacToe}`, 45_000)) return;
                     const menuWait = new MenuWaitPlayer(
                         this,
                         interaction,
@@ -168,7 +154,7 @@ export class GameManager {
                 if (!validate) return;
 
                 const opt = options as HangmanOptions;
-                if (this.cooldowns.see(`${players[0].id}-${players[1].id}-${GameNameType.Hangman}`, 45_000)) return;
+                if (this.cooldowns.see(`${player1.id}-${player2.id}-${GameNameType.Hangman}`, 45_000)) return;
                 const waitPlayer = new MenuWaitPlayer(
                     this,
                     interaction,
@@ -191,14 +177,11 @@ export class GameManager {
     }
 
     /** Checks that players are valid (not the same user, not a bot as challenger). */
-    private async validatePlayers(
-        interaction: Interaction,
-        players: [User, User],
-        locale: GameLocale
-    ): Promise<boolean> {
+    private async validatePlayers(interaction: Interaction, players: [User, User], locale: GameLocale): Promise<boolean> {
         if (!interaction.isRepliable()) return false;
 
-        if (players[0].id === players[1].id) {
+        const [player1, player2] = players;
+        if (player1.id === player2.id) {
             await interaction.followUp({
                 embeds: [{ description: locale.manager.selfPlay, color: Colors.Red }],
                 flags: MessageFlags.Ephemeral,
@@ -206,7 +189,7 @@ export class GameManager {
             return false;
         }
 
-        if (players[1].bot || players[0].bot) {
+        if (player2.bot || player1.bot) {
             await interaction.followUp({
                 embeds: [{ description: locale.manager.cantPlayWithBot, color: Colors.Red }],
                 flags: MessageFlags.Ephemeral,

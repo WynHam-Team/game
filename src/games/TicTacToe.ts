@@ -1,6 +1,4 @@
-import { BotDifficulty, GameNameType } from "@/structures/Types";
-import type { TicTacToeOptions, IGame } from "@/structures/Types";
-import type { GameLocale, TicTacToeLocale } from "@/locales";
+import { BotDifficulty, GameNameType, type TicTacToeOptions, type IGame, type GameLocale, type TicTacToeLocale, type GameManagerType } from "@/structures/Types";
 
 import {
     ActionRowBuilder,
@@ -18,7 +16,6 @@ import {
     User,
     InteractionCollector,
 } from "discord.js";
-import { GameManager } from "@/structures/GameManager";
 
 /**
  * The 8 winning combinations for a 3×3 Tic-Tac-Toe board,
@@ -67,85 +64,57 @@ const WIN_LINES = [
  * ```
  */
 export default class TicTacToe implements IGame {
+    /** The name of the game */
     public readonly gameName = GameNameType.TicTacToe;
-
-    private readonly manager: GameManager;
+    /** Manager of the game */
+    private readonly manager: GameManagerType;
     /** The original interaction used to edit the game reply. */
-    private readonly interaction: RepliableInteraction;
-
+    private interaction: RepliableInteraction;
     /** The two players participating in the game, as a fixed-size tuple. */
     private readonly players: [User, User];
-
     /** Accent colors for each game state (playing / win / draw). */
     private readonly colors: { play: number; win: number; draw: number };
-
     /** Emoji overrides for each cell state (player 1 / player 2 / empty). */
     private readonly emojis: { p1: string; p2: string; empty: string };
-
     /** Title displayed at the top of the game container. */
     private readonly title: string;
-
     /** Active locale strings for this game instance. */
     private readonly loc: TicTacToeLocale;
-
-    /**
-     * Difficulty level used when one of the players is a bot.
-     * Defaults to {@link BotDifficulty.Hard}.
-     */
+    /** Difficulty level used when one of the players is a bot. Defaults to {@link BotDifficulty.Hard}. */
     private readonly difficulty: BotDifficulty;
-
-    /**
-     * Flat 9-cell representation of the board.
-     * - `0` — empty
-     * - `1` — Player 1
-     * - `2` — Player 2
-     */
+    /** Flat 9-cell representation of the board. `0` — empty, `1` — Player 1, `2` — Player 2. */
     private readonly board = new Int8Array(9);
-
     /** Index of the player whose turn it currently is (0 or 1). Randomised at construction. */
     private currentPlayer: 0 | 1;
-
-    /**
-     * The winning line (three cell indices) after a win is detected,
-     * or `null` if the game is still in progress or ended in a draw.
-     * Used to highlight winning cells with a different button style.
-     */
+    /** The winning line (three cell indices) after a win is detected, or `null` if the game is still in progress or ended in a draw. Used to highlight winning cells with a different button style. */
     private winLine: readonly [number, number, number] | null = null;
-
-    /**
-     * The active button collector. Stored so it can be stopped early
-     * (e.g. on win, draw, or timeout).
-     */
+    /** The active button collector. Stored so it can be stopped early (e.g. on win, draw, or timeout). */
     private collector: InteractionCollector<ButtonInteraction> | null = null;
 
     /**
      * Creates a new Tic-Tac-Toe game instance.
-     *
+     * @param manager - Manager of the game
      * @param interaction - The repliable interaction that initiated the game.
      * @param options - Configuration options (players, difficulty, lang, theme).
+     * @param gameLocale - Locale strings for this game instance.
      */
-    constructor(
-        manager: GameManager,
-        interaction: RepliableInteraction,
-        options: TicTacToeOptions,
-        gameLocale: GameLocale
-    ) {
+    constructor(manager: GameManagerType, interaction: RepliableInteraction, options: TicTacToeOptions, gameLocale: GameLocale) {
         this.manager = manager;
         this.interaction = interaction;
         this.players = options.players;
         this.currentPlayer = Math.random() < 0.5 ? 0 : 1;
         this.difficulty = options.difficulty ?? BotDifficulty.Hard;
         this.loc = gameLocale.tictactoe;
-        const t = options.theme;
+        const theme = options.theme;
         this.colors = {
-            play: t?.colors?.play ?? 0x5865f2,
-            win: t?.colors?.win ?? 0xffd700,
-            draw: t?.colors?.draw ?? 0x808080,
+            play: theme?.colors?.play ?? 0x5865f2,
+            win: theme?.colors?.win ?? 0xffd700,
+            draw: theme?.colors?.draw ?? 0x808080,
         };
         this.emojis = {
-            p1: t?.emojis?.player1 ?? "❌",
-            p2: t?.emojis?.player2 ?? "⭕",
-            empty: t?.emojis?.empty ?? "⬜",
+            p1: theme?.emojis?.player1 ?? "❌",
+            p2: theme?.emojis?.player2 ?? "⭕",
+            empty: theme?.emojis?.empty ?? "⬜",
         };
         this.title = options.lang?.title ?? this.loc.title;
     }
@@ -201,13 +170,7 @@ export default class TicTacToe implements IGame {
                 const win = this.winLine?.includes(i as never) ?? false;
 
                 const emoji = win || cell === 1 ? this.emojis.p1 : cell === 2 ? this.emojis.p2 : this.emojis.empty;
-                const style = win
-                    ? ButtonStyle.Success
-                    : cell === 1
-                      ? ButtonStyle.Primary
-                      : cell === 2
-                        ? ButtonStyle.Danger
-                        : ButtonStyle.Secondary;
+                const style = win ? ButtonStyle.Success : cell === 1 ? ButtonStyle.Primary : cell === 2 ? ButtonStyle.Danger : ButtonStyle.Secondary;
 
                 row.addComponents(
                     new ButtonBuilder()
@@ -238,11 +201,7 @@ export default class TicTacToe implements IGame {
         return new ContainerBuilder()
             .setAccentColor(color)
             .addTextDisplayComponents(new TextDisplayBuilder().setContent(`## ${this.title}`))
-            .addTextDisplayComponents(
-                new TextDisplayBuilder().setContent(
-                    `${this.emojis.p1} **${p1!.username}**  vs  ${this.emojis.p2} **${p2!.username}**`
-                )
-            )
+            .addTextDisplayComponents(new TextDisplayBuilder().setContent(`${this.emojis.p1} **${p1!.username}**  vs  ${this.emojis.p2} **${p2!.username}**`))
             .addSeparatorComponents(new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small))
             .addTextDisplayComponents(new TextDisplayBuilder().setContent(status))
             .addActionRowComponents(...this.createButtons(disabled));
@@ -311,6 +270,7 @@ export default class TicTacToe implements IGame {
     private async handleButton(components: ButtonInteraction): Promise<void> {
         const player = this.players[this.currentPlayer]!;
         await components.deferUpdate();
+        this.interaction = components;
 
         if (components.user.id !== player.id) {
             return void (await components.followUp({
@@ -327,7 +287,7 @@ export default class TicTacToe implements IGame {
             });
         }
 
-        this.board[cell] = (this.currentPlayer + 1) as 1 | 2;
+        this.board[cell] = this.currentPlayer + 1;
 
         if (this.checkWin()) {
             this.cleanup();

@@ -1,5 +1,5 @@
-import { Locale, RepliableInteraction, User } from "discord.js";
-import { GameLocale } from "@/locales";
+import type { Locale, RepliableInteraction, User } from "discord.js";
+import type { WynHamLocales, InviteLocale, DifficultyLocale, ManagerLocale, TicTacToeLocale, Connect4Locale, RPSLocale, HangmanLocale } from "@/locales";
 
 export interface GameManagerOptions {
     /** Enable antispam — prevents the same user from starting two games within 15 minutes. Default: `true`. */
@@ -190,4 +190,21 @@ export interface HangmanOptions {
     };
 }
 
+export type { InviteLocale, DifficultyLocale, ManagerLocale, TicTacToeLocale, Connect4Locale, RPSLocale, HangmanLocale };
+
 export type GameOptionsType = Connect4Options | RPSOptions | TicTacToeOptions | HangmanOptions;
+
+/** Minimal structural interface for what game classes need from the manager. */
+export interface GameManagerType {
+    readonly cooldowns: {
+        add(key: string, time: number): void;
+        delete(key: string): void;
+        replace(key: string, time: number): void;
+        reset(key: string, time: number): void;
+        see(key: string, time: number): number;
+    };
+    readonly options: GameManagerOptions;
+}
+
+/** Union of all built-in locale types — hovering in your IDE shows the actual translated strings. */
+export type GameLocale = WynHamLocales;

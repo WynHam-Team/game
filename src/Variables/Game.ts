@@ -10,9 +10,9 @@ export const HANGMAN_STAGES = [
     "```\n  +---+\n  |   |\n  O   |\n /|\\  |\n /    |\n      |\n=========```", // 5 — jambe gauche
     "```\n  +---+\n  |   |\n  O   |\n /|\\  |\n / \\  |\n      |\n=========```", // 6 — jambe droite
     "```\n  +---+\n  |   |\n  O   |\n /|\\  |\n / \\  |\n |    |\n=========```", // 7 — pied gauche
-    "```\n  +---+\n  |   |\n  O   |\n /|\\  |\n / \\  |\n |  | |\n=========```", // 8 — pied droit
-    "```\n  +---+\n  |   |\n  X   |\n /|\\  |\n / \\  |\n |  | |\n=========  DEAD```", // 9 — mort (O → X)
-] as const;
+    "```\n  +---+\n  |   |\n  O   |\n /|\\  |\n / \\  |\n | |  |\n=========```", // 8 — pied droit
+    "```\n  +---+\n  |   |\n  X   |\n /|\\  |\n / \\  |\n      |\n=========  DEAD```", // 9 — mort (O → X)
+];
 
 export const WORDS = [
     "MAISON",
@@ -79,4 +79,4 @@ export const WORDS = [
     "ALCHIMISTE",
     "BIBLIOTHEQUE",
     "CARTOGRAPHIE",
-] as const;
+];
