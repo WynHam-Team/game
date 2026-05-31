@@ -275,7 +275,7 @@ export default class Connect4 implements IGame {
 
         const player = this.players[this.currentPlayer]!;
         if (component.user.id !== player.id) {
-            return void (await this.interaction.followUp({
+            return void (await component.followUp({
                 embeds: [{ description: this.loc.notYourTurn, color: Colors.Red }],
                 flags: MessageFlags.Ephemeral,
             }));
@@ -283,7 +283,7 @@ export default class Connect4 implements IGame {
 
         const row = this.drop(col);
         if (row === -1) {
-            return void (await this.interaction.followUp({
+            return void (await component.followUp({
                 embeds: [{ description: this.loc.columnFull, color: Colors.Red }],
                 flags: MessageFlags.Ephemeral,
             }));

@@ -67,18 +67,16 @@ export class GameManager {
             players,
         } = options;
 
-
-        const time = this.cooldowns.see(`${player1.id}-${player2.id}-${gameName}`, 300_000);
+        const time = this.cooldowns.see(`${player1.id}-${player2.id}-${gameName}`);
         if (time)
             return void (await interaction.followUp({
                 embeds: [{ description: this.alreadyPlaying(gameLocale, time), color: Colors.Red }],
                 flags: MessageFlags.Ephemeral,
             }));
 
-
         if (this.options.antiSpam && this.options.antiSpam.enable && this.options.antiSpam.time) {
             const cacheKey = `${[player1.id, player2.id].sort().join("-")}`;
-            const time = this.cooldowns.see(cacheKey, this.options.antiSpam.time);
+            const time = this.cooldowns.see(cacheKey);
             if (time) {
                 return void (await interaction.followUp({
                     embeds: [{ description: gameLocale.manager.wait(time), color: Colors.Red }],
@@ -87,7 +85,7 @@ export class GameManager {
             }
             this.cooldowns.add(cacheKey, this.options.antiSpam.time);
         }
-       
+
         switch (gameName) {
             case GameNameType.Connect4: {
                 const validate = await this.validatePlayers(interaction, players, gameLocale);

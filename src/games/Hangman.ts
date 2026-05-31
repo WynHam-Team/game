@@ -134,16 +134,15 @@ export default class Hangman implements IGame {
             this.interaction = components;
 
             if (components.user.id !== player.id) {
-                return void (await this.interaction.followUp({
+                return void (await components.followUp({
                     embeds: [{ description: this.loc.notYourTurn, color: Colors.Red }],
                     flags: MessageFlags.Ephemeral,
                 }));
             }
 
             const letter = components.values[0]!.toUpperCase();
-
             if (this.guessed.has(letter)) {
-                return void (await this.interaction.followUp({
+                return void (await components.followUp({
                     embeds: [{ description: this.loc.alreadyGuessed(letter), color: Colors.Red }],
                     flags: MessageFlags.Ephemeral,
                 }));
@@ -181,7 +180,10 @@ export default class Hangman implements IGame {
             });
         } else if (components.isButton()) {
             if (components.user.id !== player.id) {
-                return void (await this.interaction.followUp({
+                await components.deferUpdate();
+                this.interaction = components;
+
+                return void (await components.followUp({
                     embeds: [{ description: this.loc.notYourTurn, color: Colors.Red }],
                     flags: MessageFlags.Ephemeral,
                 }));
@@ -345,7 +347,6 @@ export default class Hangman implements IGame {
         });
 
         this.collector.on("collect", (i: StringSelectMenuInteraction | ModalSubmitInteraction | ButtonInteraction) => this.handleComponents(i));
-
         this.collector.on("end", async (_, reason) => {
             if (reason === "time") {
                 await this.interaction

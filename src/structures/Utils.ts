@@ -263,10 +263,8 @@ export class CooldownsManager {
         return 0;
     }
 
-    static see(key: string, time: number) {
-        const last = cooldowns.get(key);
-        if (last) return secsLeft(last, time, Date.now());
-        return 0;
+    static see(key: string): number {
+        return Math.ceil(cooldowns.getRemainingTTL(key) / 1000);
     }
 
     static add(key: string, time: number) {
