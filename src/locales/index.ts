@@ -29,7 +29,7 @@ export interface DifficultyLocale {
 }
 
 export interface ManagerLocale {
-    alreadyPlaying: string;
+    alreadyPlaying: (time: number) => string;
     selfPlay: string;
     cantPlayWithBot: string;
 }

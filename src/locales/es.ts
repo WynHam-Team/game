@@ -1,8 +1,9 @@
 export default {
     manager: {
-        alreadyPlaying: "> ❌ Ya estás jugando contra este usuario.",
+        alreadyPlaying: (time: number) => `> ❌ Ya estás en una partida contra este usuario. Espera ${time}s antes de intentarlo de nuevo.`,
         selfPlay: "> `❌` No puedes jugar contra ti mismo.",
         cantPlayWithBot: "> `❌` No puedes jugar con un bot.",
+        wait: (time: number) => `Por favor, espera ${time}s antes de volver a utilizar este comando.`,
     },
     invite: {
         question: (mention: string) => `${mention}, ¿aceptas el desafío?`,

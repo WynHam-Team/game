@@ -40,6 +40,9 @@ export class GameManager {
             if (options.antiSpam && !options.antiSpam.enable && (options.antiSpam.time ?? 5_000) <= 0) throw new Error("Time must be greater than 0");
         }
     }
+    private alreadyPlaying(gameLocale: GameLocale, time: number) {
+        return gameLocale.manager.alreadyPlaying(time);
+    }
 
     /**
      * Validates the players, shows the invite and launches the game.
@@ -63,24 +66,32 @@ export class GameManager {
             players: [player1, player2],
             players,
         } = options;
+
+
+        const time = this.cooldowns.see(`${player1.id}-${player2.id}-${gameName}`, 45_000);
+        if (time)
+            return void (await interaction.followUp({
+                embeds: [{ description: this.alreadyPlaying(gameLocale, time), color: Colors.Red }],
+                flags: MessageFlags.Ephemeral,
+            }));
+
+
         if (this.options.antiSpam && this.options.antiSpam.enable && this.options.antiSpam.time) {
             const cacheKey = `${[player1.id, player2.id].sort().join("-")}`;
-            const cachedGame = this.cooldowns.see(cacheKey, this.options.antiSpam.time);
-            if (cachedGame) {
+            const time = this.cooldowns.see(cacheKey, this.options.antiSpam.time);
+            if (time) {
                 return void (await interaction.followUp({
-                    embeds: [{ description: gameLocale.manager.alreadyPlaying, color: Colors.Red }],
+                    embeds: [{ description: gameLocale.manager.wait(time), color: Colors.Red }],
                     flags: MessageFlags.Ephemeral,
                 }));
             }
             this.cooldowns.add(cacheKey, this.options.antiSpam.time);
         }
-
+       
         switch (gameName) {
             case GameNameType.Connect4: {
                 const validate = await this.validatePlayers(interaction, players, gameLocale);
                 if (!validate) return;
-
-                if (this.cooldowns.see(`${player1.id}-${player2.id}-${GameNameType.Connect4}`, 45_000)) return;
                 const opt = options as Connect4Options;
                 const menuWait = new MenuWaitPlayer(
                     this,
@@ -106,7 +117,6 @@ export class GameManager {
                     const validate = await this.validatePlayers(interaction, players, gameLocale);
                     if (!validate) return;
 
-                    if (this.cooldowns.see(`${player1.id}-${player2.id}-${GameNameType.RPS}`, 45_000)) return;
                     const menuWait = new MenuWaitPlayer(
                         this,
                         interaction,
@@ -127,7 +137,6 @@ export class GameManager {
             case GameNameType.TicTacToe: {
                 const opt = options as TicTacToeOptions;
                 if (player2.bot) {
-                    if (this.cooldowns.see(`${player1.id}-${player2.id}-${GameNameType.TicTacToe}`, 45_000)) return;
                     const diff = await new MenuSelectDifficulty(this, interaction, GameNameType.TicTacToe, players, opt.locale).waitForAnswer();
                     if (!diff) break;
                     await new TicTacToe(this, interaction, { ...opt, difficulty: diff.difficulty }, gameLocale).launch();
@@ -135,7 +144,6 @@ export class GameManager {
                     const validate = await this.validatePlayers(interaction, players, gameLocale);
                     if (!validate) return;
 
-                    if (this.cooldowns.see(`${player1.id}-${player2.id}-${GameNameType.TicTacToe}`, 45_000)) return;
                     const menuWait = new MenuWaitPlayer(
                         this,
                         interaction,
@@ -158,7 +166,6 @@ export class GameManager {
                 if (!validate) return;
 
                 const opt = options as HangmanOptions;
-                if (this.cooldowns.see(`${player1.id}-${player2.id}-${GameNameType.Hangman}`, 45_000)) return;
                 const waitPlayer = new MenuWaitPlayer(
                     this,
                     interaction,
