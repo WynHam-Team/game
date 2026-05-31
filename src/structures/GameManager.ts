@@ -68,7 +68,7 @@ export class GameManager {
         } = options;
 
 
-        const time = this.cooldowns.see(`${player1.id}-${player2.id}-${gameName}`, 45_000);
+        const time = this.cooldowns.see(`${player1.id}-${player2.id}-${gameName}`, 300_000);
         if (time)
             return void (await interaction.followUp({
                 embeds: [{ description: this.alreadyPlaying(gameLocale, time), color: Colors.Red }],

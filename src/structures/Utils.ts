@@ -17,7 +17,7 @@ import {
     RepliableInteraction,
     Locale,
 } from "discord.js";
-import { LRUCache } from "lru-cache/raw";
+import { LRUCache } from "lru-cache";
 import { GameManager } from "./GameManager";
 
 /** Invite menu that waits for the challenged player's answer before starting the game. */

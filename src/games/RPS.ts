@@ -134,7 +134,7 @@ export default class RPS implements IGame {
 
         this.collector = message.createMessageComponentCollector({
             componentType: ComponentType.Button,
-            time: 120_000,
+            time: 300_000,
             filter: btn => {
                 if (this.players.some(p => p.id === btn.user.id)) return true;
                 btn.reply({
