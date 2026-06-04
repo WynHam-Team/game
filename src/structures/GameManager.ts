@@ -40,9 +40,6 @@ export class GameManager {
             if (options.antiSpam && !options.antiSpam.enable && (options.antiSpam.time ?? 5_000) <= 0) throw new Error("Time must be greater than 0");
         }
     }
-    private alreadyPlaying(gameLocale: GameLocale, time: number) {
-        return gameLocale.manager.alreadyPlaying(time);
-    }
 
     /**
      * Validates the players, shows the invite and launches the game.
@@ -70,7 +67,7 @@ export class GameManager {
         const time = this.cooldowns.see(`${player1.id}-${player2.id}-${gameName}`);
         if (time)
             return void (await interaction.followUp({
-                embeds: [{ description: this.alreadyPlaying(gameLocale, time), color: Colors.Red }],
+                embeds: [{ description: gameLocale.manager.alreadyPlaying(time), color: Colors.Red }],
                 flags: MessageFlags.Ephemeral,
             }));
 

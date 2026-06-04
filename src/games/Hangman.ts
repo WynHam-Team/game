@@ -208,6 +208,7 @@ export default class Hangman implements IGame {
                 }));
             } else {
                 this.wrongCount += 2;
+                this.wrongCount = Math.min(this.wrongCount, this.lifeCount);
                 this.guessed.add(guess);
 
                 if (this.wrongCount >= this.lifeCount) {

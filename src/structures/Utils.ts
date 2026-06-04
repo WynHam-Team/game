@@ -83,7 +83,7 @@ export class MenuWaitPlayer {
                 filter: b => {
                     if (b.user.id !== this.players[1].id) {
                         b.reply({
-                            content: this.locale.notYourChallenge,
+                            embeds: [{ description: this.locale.notYourChallenge, color: Colors.Red }],
                             flags: MessageFlags.Ephemeral,
                         });
                         return false;
@@ -189,7 +189,7 @@ export class MenuSelectDifficulty {
                 filter: b => {
                     if (b.user.id !== challenger.id) {
                         b.reply({
-                            content: this.locale.notYourChoice,
+                            embeds: [{ description: this.locale.notYourChoice, color: Colors.Red }],
                             flags: MessageFlags.Ephemeral,
                         });
                         return false;
