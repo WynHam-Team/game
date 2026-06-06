@@ -21,7 +21,7 @@ It ships with player invitations, anti-spam cooldowns, bot opponents (with diffi
 ## Installation
 
 ```bash
-npm install game discord.js
+npm install wynham-games@beta discord.js
 ```
 
 ## Quick start
