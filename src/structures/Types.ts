@@ -25,6 +25,7 @@ export enum GameNameType {
     RPS = "RPS",
     TicTacToe = "TicTacToe",
     Hangman = "Hangman",
+    Snake = "Snake",
 }
 
 export enum BotDifficulty {
@@ -198,7 +199,45 @@ export interface HangmanOptions {
     };
 }
 
-export type GameOptionsType = Connect4Options | RPSOptions | TicTacToeOptions | HangmanOptions;
+export interface SnakeOptions {
+    /** The player. Snake is a single-player game, so only one user is required. */
+    player: User;
+    /** Max time (in seconds) the player can stay idle between two moves before the game ends. Default: `30` seconds. */
+    turnTimeout?: number;
+    /** Board width (number of cells). Clamped between `5` and `12`. Default: `10`. */
+    boardWidth?: number;
+    /** Board height (number of cells). Clamped between `5` and `12`. Default: `10`. */
+    boardHeight?: number;
+    /** Discord locale for all in-game strings. Accepts `interaction.locale` or `Locale.French` etc. Default: `Locale.EnglishUS`. */
+    locale?: Locale;
+    /** Theme settings. */
+    theme?: {
+        colors?: {
+            /** Color during the game. Default: `0x5865f2` */
+            play?: number;
+            /** Color when the board is fully filled (win). Default: `0xffd700` */
+            win?: number;
+            /** Color on game over or timeout. Default: `0x808080` */
+            lose?: number;
+        };
+        emojis?: {
+            /** Snake head. Default: `🟢` */
+            head?: string;
+            /** Snake body. Default: `🟩` */
+            body?: string;
+            /** Food. Default: `🍎` */
+            food?: string;
+            /** Empty cells. Default: `⬛` */
+            empty?: string;
+        };
+    };
+    lang?: {
+        /** Title displayed on the game board. Default: `"Snake"` */
+        title?: string;
+    };
+}
+
+export type GameOptionsType = Connect4Options | RPSOptions | TicTacToeOptions | HangmanOptions | SnakeOptions;
 
 /** Minimal structural interface for what game classes need from the manager. */
 export interface GameManagerType {

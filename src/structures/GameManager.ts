@@ -1,6 +1,6 @@
-import { type Connect4Options, type RPSOptions, type TicTacToeOptions, type HangmanOptions, type GameManagerOptions, type GameLocale, GameNameType } from "@/structures/Types";
+import { type Connect4Options, type RPSOptions, type TicTacToeOptions, type HangmanOptions, type SnakeOptions, type GameManagerOptions, type GameLocale, GameNameType } from "@/structures/Types";
 import { Client, Colors, Interaction, Locale, MessageFlags, User } from "discord.js";
-import { Connect4, RPS, TicTacToe, Hangman } from "@/games";
+import { Connect4, RPS, TicTacToe, Hangman, Snake } from "@/games";
 import { MenuSelectDifficulty, MenuWaitPlayer, gameCheck, getLang } from "@/structures/Utils";
 import { CooldownsManager } from "./Utils";
 import { locales } from "@/locales";
@@ -51,17 +51,48 @@ export class GameManager {
     createGame(gameName: GameNameType.RPS, interaction: Interaction, options: RPSOptions): Promise<void>;
     createGame(gameName: GameNameType.TicTacToe, interaction: Interaction, options: TicTacToeOptions): Promise<void>;
     createGame(gameName: GameNameType.Hangman, interaction: Interaction, options: HangmanOptions): Promise<void>;
-    async createGame(gameName: GameNameType, interaction: Interaction, options: Connect4Options | RPSOptions | TicTacToeOptions | HangmanOptions): Promise<void> {
+    createGame(gameName: GameNameType.Snake, interaction: Interaction, options: SnakeOptions): Promise<void>;
+    async createGame(gameName: GameNameType, interaction: Interaction, options: Connect4Options | RPSOptions | TicTacToeOptions | HangmanOptions | SnakeOptions): Promise<void> {
         if (!interaction.isRepliable()) throw new Error("Interaction is not repliable.");
         if (!interaction.deferred && !interaction.replied) await interaction.deferReply();
 
         gameCheck(options);
         const gameLocale = getLang(options.locale);
 
+        // Snake is single-player: no invite, no second player.
+        if (gameName === GameNameType.Snake) {
+            const opt = options as SnakeOptions;
+
+            if (opt.player.bot) {
+                return void (await interaction.followUp({
+                    embeds: [{ description: gameLocale.manager.cantPlayWithBot, color: Colors.Red }],
+                    flags: MessageFlags.Ephemeral,
+                }));
+            }
+
+            const cooldownKey = `${opt.player.id}-${gameName}`;
+            const playing = this.cooldowns.see(cooldownKey);
+            if (playing) {
+                return void (await interaction.followUp({ embeds: [{ description: gameLocale.manager.alreadyPlaying(playing), color: Colors.Red }] }));
+            }
+
+            if (this.options.antiSpam && this.options.antiSpam.enable && this.options.antiSpam.time) {
+                const spamKey = `${opt.player.id}-spam`;
+                const time = this.cooldowns.see(spamKey);
+                if (time) {
+                    return void (await interaction.followUp({ embeds: [{ description: gameLocale.manager.wait(time), color: Colors.Red }] }));
+                }
+                this.cooldowns.add(spamKey, this.options.antiSpam.time);
+            }
+
+            await new Snake(this, interaction, opt, gameLocale).launch();
+            return;
+        }
+
         const {
             players: [player1, player2],
             players,
-        } = options;
+        } = options as Connect4Options | RPSOptions | TicTacToeOptions | HangmanOptions;
 
         const time = this.cooldowns.see(`${player1.id}-${player2.id}-${gameName}`);
         if (time) return void (await interaction.followUp({ embeds: [{ description: gameLocale.manager.alreadyPlaying(time), color: Colors.Red }] }));

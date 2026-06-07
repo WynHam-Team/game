@@ -153,4 +153,14 @@ export default {
         modalLabel: "Adivinar la palabra",
         timeout: (word: string) => `> \`⏱️\` Tiempo agotado — La palabra era **${word}**.`,
     },
+    snake: {
+        title: "Snake",
+        start: "> `🎮` Usa los botones para moverte. ¡Come la 🍎 y evita los muros y tu propia cola!",
+        score: (score: number) => `> \`🍎\` Puntuación: **${score}**`,
+        gameOver: (score: number) => `> \`💀\` **¡Fin de la partida!** Puntuación final: **${score}**.`,
+        quit: (score: number) => `> \`🛑\` **Partida detenida.** Puntuación final: **${score}**.`,
+        win: (score: number) => `> \`🏆\` **¡Has llenado todo el tablero!** Puntuación final: **${score}**.`,
+        timeout: (score: number) => `> \`⏱️\` Tiempo agotado — Puntuación final: **${score}**.`,
+        notYourGame: "> `❌` Esta no es tu partida.",
+    },
 };

@@ -153,4 +153,14 @@ export default {
         modalLabel: "Indovina la parola",
         timeout: (word: string) => `> \`⏱️\` Tempo scaduto — La parola era **${word}**.`,
     },
+    snake: {
+        title: "Snake",
+        start: "> `🎮` Usa i pulsanti per muoverti. Mangia la 🍎 ed evita i muri e la tua stessa coda!",
+        score: (score: number) => `> \`🍎\` Punteggio: **${score}**`,
+        gameOver: (score: number) => `> \`💀\` **Partita finita!** Punteggio finale: **${score}**.`,
+        quit: (score: number) => `> \`🛑\` **Partita interrotta.** Punteggio finale: **${score}**.`,
+        win: (score: number) => `> \`🏆\` **Hai riempito tutto il tabellone!** Punteggio finale: **${score}**.`,
+        timeout: (score: number) => `> \`⏱️\` Tempo scaduto — Punteggio finale: **${score}**.`,
+        notYourGame: "> `❌` Questa non è la tua partita.",
+    },
 };

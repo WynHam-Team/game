@@ -6,7 +6,7 @@ It ships with player invitations, anti-spam cooldowns, bot opponents (with diffi
 
 ## Features
 
-- 🎮 **4 ready-to-play games** — Connect Four, Tic-Tac-Toe, Rock Paper Scissors and Hangman.
+- 🎮 **5 ready-to-play games** — Connect Four, Tic-Tac-Toe, Rock Paper Scissors, Hangman and Snake.
 - 🤖 **Play against the bot** — set player 2 to your client user and pick a difficulty (`Easy` → `Impossible`).
 - 👥 **Player-vs-player invites** — the challenged user gets an Accept / Decline prompt before the game starts.
 - 🛡️ **Anti-spam & cooldowns** — built-in protection so the same users can't flood your bot with games.
@@ -102,6 +102,8 @@ Only **RPS** and **Tic-Tac-Toe** support a bot opponent (`players[1].bot === tru
 
 For human-vs-human, the second player is sent an **Accept / Decline** invite and the game only starts once they accept.
 
+**Snake** is single-player: it takes a single `player` instead of a `players` tuple, and starts immediately with no invite.
+
 ## Games & options
 
 Every option object shares the `players` field and most share `turnTimeout`, `locale`, `theme` and `lang`. The table below lists what is specific to each game.
@@ -174,6 +176,35 @@ The bot opponent behaves differently per difficulty:
 
 > The Hangman word list is taken from the active locale, so changing `locale` also changes the language of the words to guess.
 
+### `GameNameType.Snake` — `SnakeOptions`
+
+> **Single-player.** Snake does **not** use the shared `players` / `lang.inviteTitle` fields. It takes a single `player` and starts immediately — no invite is sent.
+
+| Option               | Type     | Default | Description                                                          |
+| -------------------- | -------- | ------- | ------------------------------------------------------------------- |
+| `player`             | `User`   | —       | **Required.** The player (must not be a bot).                       |
+| `turnTimeout`        | `number` | `30`    | Max seconds the player can stay idle between two moves (15–360).     |
+| `boardWidth`         | `number` | `10`    | Board width in cells (clamped 5–12).                                |
+| `boardHeight`        | `number` | `10`    | Board height in cells (clamped 5–12).                               |
+| `theme.colors.lose`  | `number` | `0x808080` | Color on game over / timeout (replaces the shared `draw` color). |
+| `theme.emojis.head`  | `string` | `🟢`    | Snake head.                                                         |
+| `theme.emojis.body`  | `string` | `🟩`    | Snake body.                                                         |
+| `theme.emojis.food`  | `string` | `🍎`    | Food.                                                               |
+| `theme.emojis.empty` | `string` | `⬛`    | Empty cells.                                                        |
+| `lang.title`         | `string` | `"Snake"` | Title shown on the game board.                                     |
+
+The player moves the snake one cell per button press (⬅️ ⬆️ ⬇️ ➡️) and can quit with ⏹️. Eating the 🍎 grows the snake and increases the score; hitting a wall or the snake's own body ends the game.
+
+```ts
+import { GameNameType } from "wynham-games";
+
+await games.createGame(GameNameType.Snake, interaction, {
+    player: interaction.user,
+    boardWidth: 10,
+    boardHeight: 10,
+});
+```
+
 ## Internationalisation
 
 Built-in locales are keyed by the Discord.js `Locale` enum:
@@ -203,6 +234,7 @@ enum GameNameType {
     RPS,
     TicTacToe,
     Hangman,
+    Snake,
 }
 enum BotDifficulty {
     Easy,

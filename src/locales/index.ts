@@ -102,6 +102,17 @@ export interface HangmanLocale {
     timeout: (word: string) => string;
 }
 
+export interface SnakeLocale {
+    title: string;
+    start: string;
+    score: (score: number) => string;
+    gameOver: (score: number) => string;
+    quit: (score: number) => string;
+    win: (score: number) => string;
+    timeout: (score: number) => string;
+    notYourGame: string;
+}
+
 // ─── Locale map ───────────────────────────────────────────────────────────────
 
 /**

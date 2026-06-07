@@ -153,4 +153,14 @@ export default {
         modalLabel: "Deviner le mot",
         timeout: (word: string) => `> \`⏱️\` Temps écoulé — Le mot était **${word}**.`,
     },
+    snake: {
+        title: "Snake",
+        start: "> `🎮` Utilise les boutons pour te déplacer. Mange la 🍎 et évite les murs et ta propre queue !",
+        score: (score: number) => `> \`🍎\` Score : **${score}**`,
+        gameOver: (score: number) => `> \`💀\` **Partie terminée !** Score final : **${score}**.`,
+        quit: (score: number) => `> \`🛑\` **Partie arrêtée.** Score final : **${score}**.`,
+        win: (score: number) => `> \`🏆\` **Tu as rempli tout le plateau !** Score final : **${score}**.`,
+        timeout: (score: number) => `> \`⏱️\` Temps écoulé — Score final : **${score}**.`,
+        notYourGame: "> `❌` Ce n'est pas ta partie.",
+    },
 };

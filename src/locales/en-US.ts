@@ -153,4 +153,14 @@ export default {
         modalLabel: "Guess the word",
         timeout: (word: string) => `> \`⏱️\` Time's up — The word was **${word}**.`,
     },
+    snake: {
+        title: "Snake",
+        start: "> `🎮` Use the buttons to move. Eat the 🍎 and avoid the walls and your own tail!",
+        score: (score: number) => `> \`🍎\` Score: **${score}**`,
+        gameOver: (score: number) => `> \`💀\` **Game over!** Final score: **${score}**.`,
+        quit: (score: number) => `> \`🛑\` **Game stopped.** Final score: **${score}**.`,
+        win: (score: number) => `> \`🏆\` **You filled the whole board!** Final score: **${score}**.`,
+        timeout: (score: number) => `> \`⏱️\` Time's up — Final score: **${score}**.`,
+        notYourGame: "> `❌` This is not your game.",
+    },
 };
