@@ -56,7 +56,6 @@ export class GameManager {
         if (!interaction.deferred && !interaction.replied) await interaction.deferReply();
 
         gameCheck(options);
-
         const gameLocale = getLang(options.locale);
 
         const {
@@ -65,10 +64,7 @@ export class GameManager {
         } = options;
 
         const time = this.cooldowns.see(`${player1.id}-${player2.id}-${gameName}`);
-        if (time)
-            return void (await interaction.followUp({
-                embeds: [{ description: gameLocale.manager.alreadyPlaying(time), color: Colors.Red }],
-            }));
+        if (time) return void (await interaction.followUp({ embeds: [{ description: gameLocale.manager.alreadyPlaying(time), color: Colors.Red }] }));
 
         if (this.options.antiSpam && this.options.antiSpam.enable && this.options.antiSpam.time) {
             const cacheKey = `${[player1.id, player2.id].sort().join("-")}`;

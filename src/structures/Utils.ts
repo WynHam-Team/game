@@ -207,10 +207,6 @@ export class MenuSelectDifficulty {
 }
 
 export function gameCheck(options: GameOptionsType) {
-    if (options.players[0].id === options.players[1].id) {
-        throw new Error("The two players must be different.");
-    }
-
     if (options.turnTimeout) {
         if (options.turnTimeout < 15) throw new Error(`The "turnTimeout" parameter must be greater than or equal to 15 (received: ${options.turnTimeout})`);
         if (options.turnTimeout > 360) throw new Error(`The "turnTimeout" parameter must be less than or equal to 360 (received: ${options.turnTimeout})`);
