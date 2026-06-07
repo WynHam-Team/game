@@ -1,4 +1,4 @@
-import type { Locale, RepliableInteraction, User } from "discord.js";
+import type { Locale, User } from "discord.js";
 import type { WynHamLocales } from "@/locales";
 export * from "@/locales";
 
@@ -54,10 +54,8 @@ export enum InputType {
 export interface Connect4Options {
     /** Array of the 2 players. */
     players: [User, User];
-    /** Max turn duration in seconds. Default: `30` seconds. */
+    /** Max time (in seconds) a player has to take their turn before the game ends. Default: `30` seconds. */
     turnTimeout?: number;
-    /** Bot difficulty — only used if player 2 is a bot. Default: `Hard`. */
-    difficulty?: BotDifficulty;
     /** Discord locale for all in-game strings. Accepts `interaction.locale` or `Locale.French` etc. Default: `Locale.EnglishUS`. */
     locale?: Locale;
     /** Theme settings. */
@@ -97,10 +95,8 @@ export interface Connect4Options {
 export interface RPSOptions {
     /** Array of the 2 players. */
     players: [User, User];
-    /** Max turn duration in seconds. Default: `30` seconds. */
+    /** Max time (in seconds) a player has to make their choice before the game ends. Default: `30` seconds. */
     turnTimeout?: number;
-    /** Bot difficulty — only used if player 2 is a bot. Default: `Hard`. */
-    difficulty?: BotDifficulty;
     /** Discord locale for all in-game strings. Accepts `interaction.locale` or `Locale.French` etc. Default: `Locale.EnglishUS`. */
     locale?: Locale;
     /** Theme settings. */
@@ -133,9 +129,17 @@ export interface RPSOptions {
 export interface TicTacToeOptions {
     /** Array of the 2 players. */
     players: [User, User];
-    /** Max turn duration in seconds. Default: `30` seconds. */
+    /** Max time (in seconds) a player has to take their turn before the game ends. Default: `30` seconds. */
     turnTimeout?: number;
-    /** Bot difficulty — only used if player 2 is a bot. Default: `Hard`. */
+    /**
+     * Bot difficulty — only used if player 2 is a bot.
+     * - `Easy` — always random.
+     * - `Normal` — plays optimally ~50% of the time, otherwise random.
+     * - `Hard` — plays optimally ~80% of the time.
+     * - `Impossible` — always optimal (unbeatable).
+     *
+     * Default: `Hard`.
+     */
     difficulty?: BotDifficulty;
     /** Discord locale for all in-game strings. Accepts `interaction.locale` or `Locale.French` etc. Default: `Locale.EnglishUS`. */
     locale?: Locale;
@@ -169,7 +173,7 @@ export interface TicTacToeOptions {
 export interface HangmanOptions {
     /** Array of the 2 players. */
     players: [User, User];
-    /** Max turn duration in seconds. Default: `30` seconds. */
+    /** Max time (in seconds) a player has to take their turn before the game ends. Default: `30` seconds. */
     turnTimeout?: number;
     /** Number of lives. Default: `6`. */
     lifeCount?: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
@@ -203,7 +207,7 @@ export interface GameManagerType {
         delete(key: string): void;
         replace(key: string, time: number): void;
         reset(key: string, time: number): void;
-        see(key: string, time: number): number;
+        see(key: string): number;
     };
     readonly options: GameManagerOptions;
 }

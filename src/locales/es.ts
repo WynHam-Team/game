@@ -139,6 +139,7 @@ export default {
         notYourTurn: "> `❌` No es tu turno.",
         notYourGame: "> `❌` No formas parte de esta partida.",
         alreadyGuessed: (letter: string) => `> \`❌\` Ya propusiste la letra **${letter}**.`,
+        alreadyGuessedWord: (word: string) => `> \`❌\` La palabra **${word}** ya fue propuesta.`,
         win: (username: string, word: string) => `> \`🎉\` **¡Bravo ${username}**! La palabra era **${word}**.`,
         lose: (word: string) => `> \`💀\` **¡Perdiste!** La palabra era **${word}**.`,
         turn: (username: string) => `Turno de **${username}** — ¡Buena suerte!`,

@@ -30,7 +30,7 @@ The whole library revolves around a single class: **`GameManager`**. You instant
 
 ```ts
 import { Client, GatewayIntentBits } from "discord.js";
-import { GameManager, GameNameType } from "game";
+import { GameManager, GameNameType } from "wynham-games";
 
 const client = new Client({ intents: [GatewayIntentBits.Guilds] });
 
@@ -93,11 +93,12 @@ The method is overloaded, so TypeScript infers the correct options type from the
 
 #### Bot opponents
 
-If `players[1]` is a bot user (`user.bot === true`):
+Only **RPS** and **Tic-Tac-Toe** support a bot opponent (`players[1].bot === true`):
 
-- **RPS** runs immediately against the bot.
+- **RPS** runs immediately against the bot (the bot plays a random choice).
 - **Tic-Tac-Toe** first shows a difficulty-selection menu, then runs against the bot.
-- **Connect Four / Hangman** go through the normal player-validation flow.
+
+**Connect Four** and **Hangman** are player-vs-player only — passing a bot as the second player is rejected.
 
 For human-vs-human, the second player is sent an **Accept / Decline** invite and the game only starts once they accept.
 
@@ -110,7 +111,7 @@ Every option object shares the `players` field and most share `turnTimeout`, `lo
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
 | `players` | `[User, User]` | — | **Required.** The two participants. Player 2 may be the bot. |
-| `turnTimeout` | `number` | `30` | Maximum turn duration in seconds. |
+| `turnTimeout` | `number` | `30` | Max seconds a player has to act before the game ends (15–360). |
 | `locale` | `Locale` | manager's locale | Overrides the manager language for this game only. |
 | `theme.colors` | `object` | see below | Embed colors for play / win / draw states. |
 | `lang.title` | `string` | game name | Title shown on the game board. |
@@ -120,7 +121,6 @@ Every option object shares the `players` field and most share `turnTimeout`, `lo
 
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
-| `difficulty` | `BotDifficulty` | `Hard` | Bot strength (only when player 2 is a bot). |
 | `theme.emojis.player1` | `string` | `🔴` | Player 1 pieces. |
 | `theme.emojis.player2` | `string` | `🟡` | Player 2 pieces. |
 | `theme.emojis.empty` | `string` | `⬛` | Empty cells. |
@@ -128,12 +128,11 @@ Every option object shares the `players` field and most share `turnTimeout`, `lo
 | `theme.inputType` | `InputType` | `Buttons` | Column input mode: `Buttons` or `SelectMenu`. |
 
 ```ts
-import { GameNameType, BotDifficulty, InputType } from "game";
+import { GameNameType, InputType } from "wynham-games";
 
 await games.createGame(GameNameType.Connect4, interaction, {
     players: [interaction.user, opponent],
     turnTimeout: 45,
-    difficulty: BotDifficulty.Impossible,
     theme: {
         emojis: { player1: "🔵", player2: "🔴" },
         inputType: InputType.SelectMenu,
@@ -145,16 +144,24 @@ await games.createGame(GameNameType.Connect4, interaction, {
 
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
-| `difficulty` | `BotDifficulty` | `Hard` | Bot strength (asked via menu when player 2 is a bot). |
+| `difficulty` | `BotDifficulty` | `Hard` | Bot strength when player 2 is a bot — see table below. |
 | `theme.emojis.player1` | `string` | `❌` | Player 1 marks. |
 | `theme.emojis.player2` | `string` | `⭕` | Player 2 marks. |
 | `theme.emojis.empty` | `string` | `⬜` | Empty cells. |
+
+The bot opponent behaves differently per difficulty:
+
+| Difficulty | Behaviour |
+|------------|-----------|
+| `Easy` | Always plays a random move. |
+| `Normal` | Plays the optimal move ~50% of the time, random otherwise. |
+| `Hard` | Plays the optimal move ~80% of the time. |
+| `Impossible` | Always optimal (minimax, unbeatable). |
 
 ### `GameNameType.RPS` — `RPSOptions`
 
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
-| `difficulty` | `BotDifficulty` | `Hard` | Bot strength (only when player 2 is a bot). |
 | `theme.emojis.rock` | `string` | `✊` | Rock emoji. |
 | `theme.emojis.paper` | `string` | `🤚` | Paper emoji. |
 | `theme.emojis.scissors` | `string` | `✌️` | Scissors emoji. |
@@ -181,7 +188,7 @@ Built-in locales are keyed by the Discord.js `Locale` enum:
 You can resolve a player's own language and fall back to English:
 
 ```ts
-import { locales, Locale } from "game";
+import { locales, Locale } from "wynham-games";
 
 const locale = locales[interaction.locale] ?? locales[Locale.EnglishUS];
 ```

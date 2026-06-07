@@ -22,27 +22,14 @@ import { GameManager } from "./GameManager";
 
 /** Invite menu that waits for the challenged player's answer before starting the game. */
 export class MenuWaitPlayer {
-    /** The game manager */
     private readonly manager: GameManager;
-    /** The interaction */
     private readonly interaction: RepliableInteraction;
-    /** The game name */
     private readonly gameName: GameNameType;
-    /** The players */
     private readonly players: [User, User];
-    /** The data */
     private readonly data: { title: string };
-    /** The locale */
     private readonly locale: InviteLocale;
 
-    /**
-     * @param manager The game manager
-     * @param interaction An already-deferred interaction (deferReply already called).
-     * @param gameName The game name
-     * @param players Tuple of [challenger, challenged]
-     * @param data Display data for the menu
-     * @param locale Invite locale strings. Default: `enUS.invite`.
-     */
+    // `interaction` must already be deferred. `players` is [challenger, challenged].
     constructor(manager: GameManager, interaction: RepliableInteraction, gameName: GameNameType, players: [User, User], data: { title: string }, locale?: Locale) {
         this.manager = manager;
         this.interaction = interaction;
@@ -52,19 +39,13 @@ export class MenuWaitPlayer {
         this.locale = getLang(locale).invite;
     }
 
-    /**
-     * Sends the invite, waits for a response and automatically launches the game if accepted.
-     */
+    /** Sends the invite, waits for a response and resolves to whether it was accepted. */
     async verify(): Promise<boolean> {
         const { result, interaction } = await this.waitForAnswer();
-        if (result !== "accepted" || !interaction) return false;
-        return true;
+        return result === InviteResult.Accepted && !!interaction;
     }
 
-    /**
-     * Sends only the invite message and returns the result without launching the game.
-     * Prefer `start()` for standard use.
-     */
+    /** Sends the invite and returns the result without launching the game. Prefer `verify()`. */
     async waitForAnswer(): Promise<{ result: InviteResult; interaction: RepliableInteraction }> {
         const [challenger, challenged] = this.players;
 
@@ -104,7 +85,7 @@ export class MenuWaitPlayer {
             return { result: InviteResult.Timeout, interaction: this.interaction };
         }
 
-        if (btn.customId === "c4_decline") {
+        if (btn.customId === "invite_decline") {
             await btn.update({
                 components: [this.buildInviteContainer(challenger, challenged, this.locale.declined(challenged.username), Colors.Red, true)],
             });
@@ -124,8 +105,8 @@ export class MenuWaitPlayer {
             .addSeparatorComponents(new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small))
             .addActionRowComponents(
                 new ActionRowBuilder<ButtonBuilder>().addComponents(
-                    new ButtonBuilder().setCustomId("c4_accept").setLabel(this.locale.accept).setEmoji("✅").setStyle(ButtonStyle.Success).setDisabled(disabled),
-                    new ButtonBuilder().setCustomId("c4_decline").setLabel(this.locale.decline).setEmoji("❌").setStyle(ButtonStyle.Danger).setDisabled(disabled)
+                    new ButtonBuilder().setCustomId("invite_accept").setLabel(this.locale.accept).setEmoji("✅").setStyle(ButtonStyle.Success).setDisabled(disabled),
+                    new ButtonBuilder().setCustomId("invite_decline").setLabel(this.locale.decline).setEmoji("❌").setStyle(ButtonStyle.Danger).setDisabled(disabled)
                 )
             );
     }
@@ -155,10 +136,7 @@ export class MenuSelectDifficulty {
     private readonly players: [User, User];
     private readonly locale: DifficultyLocale;
 
-    /**
-     * @param interaction An already-deferred interaction (deferReply already called).
-     * @param locale Difficulty locale strings. Default: `enUS.difficulty`.
-     */
+    // `interaction` must already be deferred.
     constructor(manager: GameManager, interaction: RepliableInteraction, gameName: GameNameType, players: [User, User], locale?: Locale) {
         this.manager = manager;
         this.interaction = interaction;
@@ -167,10 +145,7 @@ export class MenuSelectDifficulty {
         this.locale = getLang(locale).difficulty;
     }
 
-    /**
-     * Displays the selection menu and waits for the challenger's choice.
-     * @returns The chosen difficulty with the message to pass to `launch()`, or `null` on timeout.
-     */
+    /** Shows the menu and waits for the challenger's choice. Returns null on timeout. */
     async waitForAnswer(): Promise<{ difficulty: BotDifficulty; message: Message } | null> {
         const [challenger, challenged] = this.players;
 
@@ -242,10 +217,7 @@ export function gameCheck(options: GameOptionsType) {
     }
 }
 
-/**
- * Get the locale for the game.
- * If no locale is provided in the options, return the default locale.
- */
+/** Returns the locale for the game, falling back to English (US) when missing or unknown. */
 export function getLang(locale?: Locale): GameLocale {
     if (!locale) return locales[Locale.EnglishUS];
     return locales[locale as keyof typeof locales] ?? locales[Locale.EnglishUS];
@@ -253,16 +225,6 @@ export function getLang(locale?: Locale): GameLocale {
 
 const cooldowns = new LRUCache<string, number>({ max: 10_000, ttlAutopurge: true });
 export class CooldownsManager {
-    static seeAdd(key: string, time: number): number {
-        const now = Date.now();
-        const last = cooldowns.get(key);
-
-        if (last) return secsLeft(last, time, now);
-
-        cooldowns.set(key, now, { ttl: time });
-        return 0;
-    }
-
     static see(key: string): number {
         return Math.ceil(cooldowns.getRemainingTTL(key) / 1000);
     }
@@ -283,5 +245,3 @@ export class CooldownsManager {
         cooldowns.set(key, Date.now(), { ttl: time });
     }
 }
-
-const secsLeft = (last: number, time: number, now: number) => Math.max(0, Math.ceil((last + time - now) / 1000));

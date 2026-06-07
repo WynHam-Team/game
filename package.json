@@ -1,6 +1,7 @@
 {
     "name": "wynham-games",
-    "version": "1.0.0-beta.2",
+    "version": "1.0.0-beta.4",
+    "description": "Create and manage interactive mini-games (Connect Four, Tic-Tac-Toe, Rock Paper Scissors, Hangman) inside your Discord bot, built on top of Discord.js.",
     "author": "Yanis Hamburger & Stefanoz",
     "license": "MIT",
     "main": "./dist/index.js",
@@ -20,14 +21,9 @@
         "tsc-alias": "^1.8.17",
         "typescript": "^6.0.3"
     },
-    "peerDependencies": {
-        "discord.js": "^14.26.4"
-    },
-    "optionalDependencies": {
-        "discord.js": "^14.26.4"
-    },
     "dependencies": {
-        "lru-cache": "^11.3.6"
+        "discord.js": "^14.26.4",
+        "lru-cache": "^11.5.1"
     },
     "keywords": [
         "HamBot",

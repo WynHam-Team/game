@@ -87,6 +87,7 @@ export interface HangmanLocale {
     notYourTurn: string;
     notYourGame: string;
     alreadyGuessed: (letter: string) => string;
+    alreadyGuessedWord: (word: string) => string;
     win: (username: string, word: string) => string;
     lose: (word: string) => string;
     turn: (username: string) => string;

@@ -29,53 +29,32 @@ const ROWS = 6;
 const COLS = 7;
 
 export default class Connect4 implements IGame {
-    /** The name of the game */
     public readonly gameName = GameNameType.Connect4;
-    /** Manager of the game */
     private readonly manager: GameManagerType;
-    /** The original interaction used to edit the game reply. */
     private interaction: RepliableInteraction;
-    /** The two players participating in the game */
     private readonly players: [User, User];
-    /** Colors for each game state */
     private readonly colors: { play: number; win: number; draw: number };
-    /** Emojis for each player and cell */
     private readonly emojis: { p1: string; p2: string; empty: string; win: string };
-    /** Title displayed at the top of the game */
     private readonly title: string;
-    /** Active locale strings for this game instance. */
     private readonly loc: Connect4Locale;
-    /** Method of input */
     private readonly inputType: InputType;
-    /** The game board */
+    // 0 — empty, 1 — Player 1, 2 — Player 2.
     private readonly board = new Int8Array(ROWS * COLS);
-    /** The height of each column */
+    // Lowest empty row index per column (-1 once the column is full).
     private readonly heights = new Int8Array(COLS).fill(ROWS - 1);
-    /** The win mask */
     private readonly winMask = new Uint8Array(ROWS * COLS);
-    /** Timeout for each turn */
     private readonly turnTimeout: number;
-    /** Current player */
     private currentPlayer: 0 | 1;
-    /** Timer for each turn */
     private turnTimer: ReturnType<typeof setTimeout> | null = null;
-    /** Consecutive misses for the current player */
     private consecutiveMisses = 0;
-    /** Collector for the game */
     private collector: InteractionCollector<any> | null = null;
+    private readonly cooldownKey: string;
 
-    /**
-     * Creates a new Connect4 game instance.
-     *
-     * @param manager - Manager of the game.
-     * @param interaction - The repliable interaction that initiated the game.
-     * @param options - Configuration options (players, lang, theme).
-     * @param gameLocale - Locale strings for this game instance.
-     */
     constructor(manager: GameManagerType, interaction: RepliableInteraction, options: Connect4Options, gameLocale: GameLocale) {
         this.manager = manager;
         this.interaction = interaction;
         this.players = options.players;
+        this.cooldownKey = `${this.players[0].id}-${this.players[1].id}-${this.gameName}`;
         this.currentPlayer = Math.random() < 0.5 ? 0 : 1;
         this.turnTimeout = (options.turnTimeout ?? 30) * 1000;
 
@@ -228,7 +207,7 @@ export default class Connect4 implements IGame {
     }
 
     async launch(): Promise<void> {
-        this.manager.cooldowns.replace(`${this.players[0].id}-${this.players[1].id}-${this.gameName}`, 300_000);
+        this.manager.cooldowns.replace(this.cooldownKey, 300_000);
 
         const firstPlayer = this.players[this.currentPlayer]!;
         const firstTimestamp = String(Math.floor((Date.now() + this.turnTimeout) / 1000));
@@ -242,7 +221,7 @@ export default class Connect4 implements IGame {
         this.collector = message.createMessageComponentCollector({
             componentType: this.inputType === "select" ? ComponentType.StringSelect : ComponentType.Button,
             time: 300_000,
-            filter: async i => {
+            filter: i => {
                 if (this.players.some(p => p.id === i.user.id)) return true;
                 i.reply({
                     embeds: [{ description: this.loc.notYourGame, color: Colors.Red }],
@@ -258,6 +237,7 @@ export default class Connect4 implements IGame {
         });
 
         this.collector.on("end", async (_, reason) => {
+            this.cleanup();
             if (reason === "time") {
                 await this.interaction.editReply({
                     components: [this.buildContainer(this.loc.timeout, this.colors.draw, true)],
@@ -294,6 +274,7 @@ export default class Connect4 implements IGame {
             this.cleanup();
             return void (await this.interaction.editReply({
                 components: [this.buildContainer(this.loc.win(this.cellEmoji(this.currentPlayer + 1), player.username), this.colors.win, true)],
+                flags: MessageFlags.IsComponentsV2,
             }));
         }
 
@@ -301,6 +282,7 @@ export default class Connect4 implements IGame {
             this.cleanup();
             return void (await this.interaction.editReply({
                 components: [this.buildContainer(this.loc.draw, this.colors.draw, true)],
+                flags: MessageFlags.IsComponentsV2,
             }));
         }
 
@@ -308,11 +290,12 @@ export default class Connect4 implements IGame {
         const next = this.players[this.currentPlayer]!;
         const timestamp = String(Math.floor((Date.now() + this.turnTimeout) / 1000));
 
-        this.manager.cooldowns.reset(`${this.players[0].id}-${this.players[1].id}-${this.gameName}`, 300_000);
+        this.manager.cooldowns.reset(this.cooldownKey, 300_000);
         this.collector?.resetTimer();
 
         await this.interaction.editReply({
             components: [this.buildContainer(this.loc.turn(this.cellEmoji(this.currentPlayer + 1), next.username, timestamp), this.colors.play)],
+            flags: MessageFlags.IsComponentsV2,
         });
 
         this.startTurnTimer();
@@ -328,6 +311,6 @@ export default class Connect4 implements IGame {
             this.collector = null;
         }
 
-        this.manager.cooldowns.delete(`${this.players[0].id}-${this.players[1].id}-${this.gameName}`);
+        this.manager.cooldowns.delete(this.cooldownKey);
     }
 }
