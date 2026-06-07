@@ -60,7 +60,6 @@ export class MenuWaitPlayer {
         const btn = await response
             .awaitMessageComponent({
                 componentType: ComponentType.Button,
-                time: 45_000,
                 filter: b => {
                     if (b.user.id !== this.players[1].id) {
                         b.reply({
@@ -77,7 +76,7 @@ export class MenuWaitPlayer {
         if (!btn) {
             await this.interaction
                 .editReply({
-                    components: [this.buildInviteContainer(challenger, challenged, `⏱️ ${this.locale.timeout(challenged.username)}`, Colors.Red, true)],
+                    components: [this.buildInviteContainer(challenger, challenged, `${this.locale.timeout(challenged.username)}`, Colors.Red, true)],
                 })
                 .catch(() => {});
 
