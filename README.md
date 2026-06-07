@@ -37,7 +37,7 @@ const client = new Client({ intents: [GatewayIntentBits.Guilds] });
 // Create the manager once, ideally next to your client setup.
 const games = new GameManager(client);
 
-client.on("interactionCreate", async (interaction) => {
+client.on("interactionCreate", async interaction => {
     if (!interaction.isChatInputCommand()) return;
 
     if (interaction.commandName === "connect4") {
@@ -62,11 +62,11 @@ That's it — `createGame` automatically defers the reply, shows the invite, wai
 new GameManager(client: Client, options?: GameManagerOptions)
 ```
 
-| Option | Type | Default | Description |
-|--------|------|---------|-------------|
-| `antiSpam.enable` | `boolean` | `true` | Prevents the same pair of players from starting back-to-back games. |
-| `antiSpam.time` | `number` | `5000` | Cooldown duration in milliseconds. |
-| `locale` | `Locale` | `Locale.EnglishUS` | Default language for every game created by this manager. Can be overridden per game. |
+| Option            | Type      | Default            | Description                                                                          |
+| ----------------- | --------- | ------------------ | ------------------------------------------------------------------------------------ |
+| `antiSpam.enable` | `boolean` | `true`             | Prevents the same pair of players from starting back-to-back games.                  |
+| `antiSpam.time`   | `number`  | `5000`             | Cooldown duration in milliseconds.                                                   |
+| `locale`          | `Locale`  | `Locale.EnglishUS` | Default language for every game created by this manager. Can be overridden per game. |
 
 ```ts
 import { Locale } from "discord.js";
@@ -108,24 +108,24 @@ Every option object shares the `players` field and most share `turnTimeout`, `lo
 
 ### Shared options
 
-| Option | Type | Default | Description |
-|--------|------|---------|-------------|
-| `players` | `[User, User]` | — | **Required.** The two participants. Player 2 may be the bot. |
-| `turnTimeout` | `number` | `30` | Max seconds a player has to act before the game ends (15–360). |
-| `locale` | `Locale` | manager's locale | Overrides the manager language for this game only. |
-| `theme.colors` | `object` | see below | Embed colors for play / win / draw states. |
-| `lang.title` | `string` | game name | Title shown on the game board. |
-| `lang.inviteTitle` | `string` | `"… Challenge"` | Title shown in the invite message. |
+| Option             | Type           | Default          | Description                                                    |
+| ------------------ | -------------- | ---------------- | -------------------------------------------------------------- |
+| `players`          | `[User, User]` | —                | **Required.** The two participants. Player 2 may be the bot.   |
+| `turnTimeout`      | `number`       | `30`             | Max seconds a player has to act before the game ends (15–360). |
+| `locale`           | `Locale`       | manager's locale | Overrides the manager language for this game only.             |
+| `theme.colors`     | `object`       | see below        | Embed colors for play / win / draw states.                     |
+| `lang.title`       | `string`       | game name        | Title shown on the game board.                                 |
+| `lang.inviteTitle` | `string`       | `"… Challenge"`  | Title shown in the invite message.                             |
 
 ### `GameNameType.Connect4` — `Connect4Options`
 
-| Option | Type | Default | Description |
-|--------|------|---------|-------------|
-| `theme.emojis.player1` | `string` | `🔴` | Player 1 pieces. |
-| `theme.emojis.player2` | `string` | `🟡` | Player 2 pieces. |
-| `theme.emojis.empty` | `string` | `⬛` | Empty cells. |
-| `theme.emojis.win` | `string` | `⚪` | Winning pieces. |
-| `theme.inputType` | `InputType` | `Buttons` | Column input mode: `Buttons` or `SelectMenu`. |
+| Option                 | Type        | Default   | Description                                   |
+| ---------------------- | ----------- | --------- | --------------------------------------------- |
+| `theme.emojis.player1` | `string`    | `🔴`      | Player 1 pieces.                              |
+| `theme.emojis.player2` | `string`    | `🟡`      | Player 2 pieces.                              |
+| `theme.emojis.empty`   | `string`    | `⬛`      | Empty cells.                                  |
+| `theme.emojis.win`     | `string`    | `⚪`      | Winning pieces.                               |
+| `theme.inputType`      | `InputType` | `Buttons` | Column input mode: `Buttons` or `SelectMenu`. |
 
 ```ts
 import { GameNameType, InputType } from "wynham-games";
@@ -142,35 +142,35 @@ await games.createGame(GameNameType.Connect4, interaction, {
 
 ### `GameNameType.TicTacToe` — `TicTacToeOptions`
 
-| Option | Type | Default | Description |
-|--------|------|---------|-------------|
-| `difficulty` | `BotDifficulty` | `Hard` | Bot strength when player 2 is a bot — see table below. |
-| `theme.emojis.player1` | `string` | `❌` | Player 1 marks. |
-| `theme.emojis.player2` | `string` | `⭕` | Player 2 marks. |
-| `theme.emojis.empty` | `string` | `⬜` | Empty cells. |
+| Option                 | Type            | Default | Description                                            |
+| ---------------------- | --------------- | ------- | ------------------------------------------------------ |
+| `difficulty`           | `BotDifficulty` | `Hard`  | Bot strength when player 2 is a bot — see table below. |
+| `theme.emojis.player1` | `string`        | `❌`    | Player 1 marks.                                        |
+| `theme.emojis.player2` | `string`        | `⭕`    | Player 2 marks.                                        |
+| `theme.emojis.empty`   | `string`        | `⬜`    | Empty cells.                                           |
 
 The bot opponent behaves differently per difficulty:
 
-| Difficulty | Behaviour |
-|------------|-----------|
-| `Easy` | Always plays a random move. |
-| `Normal` | Plays the optimal move ~50% of the time, random otherwise. |
-| `Hard` | Plays the optimal move ~80% of the time. |
-| `Impossible` | Always optimal (minimax, unbeatable). |
+| Difficulty   | Behaviour                                                  |
+| ------------ | ---------------------------------------------------------- |
+| `Easy`       | Always plays a random move.                                |
+| `Normal`     | Plays the optimal move ~50% of the time, random otherwise. |
+| `Hard`       | Plays the optimal move ~80% of the time.                   |
+| `Impossible` | Always optimal (minimax, unbeatable).                      |
 
 ### `GameNameType.RPS` — `RPSOptions`
 
-| Option | Type | Default | Description |
-|--------|------|---------|-------------|
-| `theme.emojis.rock` | `string` | `✊` | Rock emoji. |
-| `theme.emojis.paper` | `string` | `🤚` | Paper emoji. |
-| `theme.emojis.scissors` | `string` | `✌️` | Scissors emoji. |
+| Option                  | Type     | Default | Description     |
+| ----------------------- | -------- | ------- | --------------- |
+| `theme.emojis.rock`     | `string` | `✊`    | Rock emoji.     |
+| `theme.emojis.paper`    | `string` | `🤚`    | Paper emoji.    |
+| `theme.emojis.scissors` | `string` | `✌️`    | Scissors emoji. |
 
 ### `GameNameType.Hangman` — `HangmanOptions`
 
-| Option | Type | Default | Description |
-|--------|------|---------|-------------|
-| `lifeCount` | `1`–`9` | `6` | Number of wrong guesses allowed. |
+| Option      | Type    | Default | Description                      |
+| ----------- | ------- | ------- | -------------------------------- |
+| `lifeCount` | `1`–`9` | `6`     | Number of wrong guesses allowed. |
 
 > The Hangman word list is taken from the active locale, so changing `locale` also changes the language of the words to guess.
 
@@ -178,12 +178,12 @@ The bot opponent behaves differently per difficulty:
 
 Built-in locales are keyed by the Discord.js `Locale` enum:
 
-| Locale | Enum value |
-|--------|-----------|
+| Locale       | Enum value         |
+| ------------ | ------------------ |
 | English (US) | `Locale.EnglishUS` |
-| French | `Locale.French` |
+| French       | `Locale.French`    |
 | Spanish (ES) | `Locale.SpanishES` |
-| Italian | `Locale.Italian` |
+| Italian      | `Locale.Italian`   |
 
 You can resolve a player's own language and fall back to English:
 
@@ -198,11 +198,32 @@ Or simply pass `interaction.locale` (or `interaction.guildLocale`) as the `local
 ## Enums reference
 
 ```ts
-enum GameNameType { Connect4, RPS, TicTacToe, Hangman }
-enum BotDifficulty { Easy, Normal, Hard, Impossible }
-enum InputType     { SelectMenu, Buttons }
-enum Choice        { Rock, Paper, Scissors }
-enum InviteResult  { Accepted, Declined, Timeout }
+enum GameNameType {
+    Connect4,
+    RPS,
+    TicTacToe,
+    Hangman,
+}
+enum BotDifficulty {
+    Easy,
+    Normal,
+    Hard,
+    Impossible,
+}
+enum InputType {
+    SelectMenu,
+    Buttons,
+}
+enum Choice {
+    Rock,
+    Paper,
+    Scissors,
+}
+enum InviteResult {
+    Accepted,
+    Declined,
+    Timeout,
+}
 ```
 
 ## Building from source

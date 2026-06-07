@@ -68,7 +68,6 @@ export class GameManager {
         if (time)
             return void (await interaction.followUp({
                 embeds: [{ description: gameLocale.manager.alreadyPlaying(time), color: Colors.Red }],
-                flags: MessageFlags.Ephemeral,
             }));
 
         if (this.options.antiSpam && this.options.antiSpam.enable && this.options.antiSpam.time) {
@@ -77,7 +76,6 @@ export class GameManager {
             if (time) {
                 return void (await interaction.followUp({
                     embeds: [{ description: gameLocale.manager.wait(time), color: Colors.Red }],
-                    flags: MessageFlags.Ephemeral,
                 }));
             }
             this.cooldowns.add(cacheKey, this.options.antiSpam.time);

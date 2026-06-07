@@ -34,9 +34,7 @@ const WIN_LINES = [
 
 // For each cell, the win lines passing through it, so the minimax only checks
 // the lines affected by the last move instead of all 8.
-const LINES_THROUGH: readonly (readonly [number, number, number])[][] = Array.from({ length: 9 }, (_, cell) =>
-    WIN_LINES.filter(line => line[0] === cell || line[1] === cell || line[2] === cell)
-);
+const LINES_THROUGH: readonly (readonly [number, number, number])[][] = Array.from({ length: 9 }, (_, cell) => WIN_LINES.filter(line => line[0] === cell || line[1] === cell || line[2] === cell));
 
 export default class TicTacToe implements IGame {
     public readonly gameName = GameNameType.TicTacToe;
