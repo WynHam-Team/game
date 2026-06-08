@@ -133,5 +133,3 @@ export const locales = {
 
 /** Union of all built-in locale types — hovering in your IDE shows the actual translated strings. */
 export type WynHamLocales = typeof enUS | typeof fr | typeof es | typeof it;
-
-export { Locale };
