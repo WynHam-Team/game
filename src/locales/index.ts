@@ -1,9 +1,9 @@
 import { Locale } from "discord.js";
 
-import enUS from "./en-US";
-import fr from "./fr";
-import es from "./es";
-import it from "./it";
+import enUS from "./en/en-US";
+import fr from "./fr/fr";
+import es from "./es/es";
+import it from "./it/it";
 
 // ─── Locale interfaces ────────────────────────────────────────────────────────
 
