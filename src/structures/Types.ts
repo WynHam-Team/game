@@ -1,4 +1,4 @@
-import type { Locale, User } from "discord.js";
+import type { ButtonStyle, Locale, User } from "discord.js";
 import type { WynHamLocales } from "@/locales";
 export * from "@/locales";
 
@@ -83,6 +83,8 @@ export interface Connect4Options {
         };
         /** Column input mode. `InputType.Buttons` (default) or `InputType.SelectMenu` dropdown. */
         inputType?: InputType;
+        /** Type of button style to use for the input buttons. Default: `ButtonStyle.Primary` */
+        buttonStyle?: ButtonStyle.Danger | ButtonStyle.Primary | ButtonStyle.Secondary | ButtonStyle.Success;
     };
     /** Language settings. */
     lang?: {

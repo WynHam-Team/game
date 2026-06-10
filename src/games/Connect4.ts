@@ -48,6 +48,7 @@ export default class Connect4 implements IGame {
     private turnTimer: ReturnType<typeof setTimeout> | null = null;
     private consecutiveMisses = 0;
     private collector: InteractionCollector<any> | null = null;
+    private readonly buttonStyle: ButtonStyle;
     private readonly cooldownKey: string;
 
     constructor(manager: GameManagerType, interaction: RepliableInteraction, options: Connect4Options, gameLocale: GameLocale) {
@@ -63,6 +64,7 @@ export default class Connect4 implements IGame {
         const theme = options.theme ?? {};
 
         this.inputType = theme.inputType ?? InputType.Buttons;
+        this.buttonStyle = theme.buttonStyle ?? ButtonStyle.Primary;
         this.colors = {
             play: theme.colors?.play ?? 0x5865f2,
             win: theme.colors?.win ?? 0xffd700,
@@ -144,7 +146,7 @@ export default class Connect4 implements IGame {
                     new ButtonBuilder()
                         .setCustomId(`c4_${j}`)
                         .setLabel(`${j + 1}`)
-                        .setStyle(ButtonStyle.Secondary)
+                        .setStyle(this.buttonStyle)
                         .setDisabled(disabled || this.heights[j]! < 0)
                 );
             }

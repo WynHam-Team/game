@@ -128,16 +128,19 @@ Every option object shares the `players` field and most share `turnTimeout`, `lo
 | `theme.emojis.empty`   | `string`    | `⬛`      | Empty cells.                                  |
 | `theme.emojis.win`     | `string`    | `⚪`      | Winning pieces.                               |
 | `theme.inputType`      | `InputType` | `Buttons` | Column input mode: `Buttons` or `SelectMenu`. |
+| `theme.buttonStyle`    | `ButtonStyle` | `Primary` | Style of the column input buttons: `Primary`, `Secondary`, `Success`, or `Danger`. |
 
 ```ts
 import { GameNameType, InputType } from "wynham-games";
+import { ButtonStyle } from "discord.js";
 
 await games.createGame(GameNameType.Connect4, interaction, {
     players: [interaction.user, opponent],
     turnTimeout: 45,
     theme: {
         emojis: { player1: "🔵", player2: "🔴" },
-        inputType: InputType.SelectMenu,
+        inputType: InputType.Buttons,
+        buttonStyle: ButtonStyle.Success,
     },
 });
 ```
