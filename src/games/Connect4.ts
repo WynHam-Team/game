@@ -145,7 +145,7 @@ export default class Connect4 implements IGame {
                         .setCustomId(`c4_${j}`)
                         .setLabel(`${j + 1}`)
                         .setStyle(ButtonStyle.Secondary)
-                        .setDisabled(disabled)
+                        .setDisabled(disabled || this.heights[j]! < 0)
                 );
             }
             rows.push(row);
