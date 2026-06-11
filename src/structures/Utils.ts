@@ -60,6 +60,7 @@ export class MenuWaitPlayer {
         const btn = await response
             .awaitMessageComponent({
                 componentType: ComponentType.Button,
+                time: 45_000,
                 filter: b => {
                     if (b.user.id !== this.players[1].id) {
                         b.reply({
@@ -93,6 +94,7 @@ export class MenuWaitPlayer {
             return { result: InviteResult.Declined, interaction: this.interaction };
         }
 
+        await btn.deferUpdate().catch(() => {});
         return { result: InviteResult.Accepted, interaction: this.interaction };
     }
 
