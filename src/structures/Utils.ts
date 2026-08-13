@@ -223,7 +223,7 @@ export function getLang(locale?: Locale): GameLocale {
 const cooldowns = new LRUCache<string, number>({ max: 10_000, ttlAutopurge: true });
 export class CooldownsManager {
     static see(key: string): number {
-        return Math.ceil(cooldowns.getRemainingTTL(key) / 1000);
+        return Math.max(0, Math.ceil(cooldowns.getRemainingTTL(key) / 1000));
     }
 
     static add(key: string, time: number) {
