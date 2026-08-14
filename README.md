@@ -1,4 +1,4 @@
-# game
+# wynham-games
 
 An open-source Node.js library built on top of [Discord.js](https://discord.js.org/) that lets you create and manage interactive mini-games inside your Discord bot with a single function call.
 
@@ -15,8 +15,10 @@ It ships with player invitations, anti-spam cooldowns, bot opponents (with diffi
 
 ## Requirements
 
-- Node.js
-- [`discord.js`](https://www.npmjs.com/package/discord.js) `^14.26.4` (peer dependency — install it in your bot project).
+- Node.js `>=18`
+- [`discord.js`](https://www.npmjs.com/package/discord.js) `^14.23.0` (peer dependency — install it in your bot project).
+
+> `14.23.0` is a hard floor: the library renders its boards with **Components V2** (`ContainerBuilder`, `MessageFlags.IsComponentsV2`) and uses the modal `LabelBuilder`, which is only guaranteed from `@discordjs/builders` `1.12.0` — the first version pulled in by discord.js `14.23.0`.
 
 ## Installation
 
