@@ -1,6 +1,9 @@
 import type { ButtonStyle, Locale, User } from "discord.js";
+import type { WynhamGamesError } from "@/structures/Errors";
 import type { WynHamLocales } from "@/locales";
 export * from "@/locales";
+
+// ─── Manager & games ──────────────────────────────────────────────────────────
 
 export interface GameManagerOptions {
     /** Enable antispam — prevents the same user from starting two games within 15 minutes. Default: `true`. time in ms default: 5_000 */
@@ -51,6 +54,8 @@ export enum InputType {
     SelectMenu = "select",
     Buttons = "buttons",
 }
+
+// ─── Game options ─────────────────────────────────────────────────────────────
 
 export interface Connect4Options {
     /** Array of the 2 players. */
@@ -255,3 +260,79 @@ export interface GameManagerType {
 
 /** Union of all built-in locale types — hovering in your IDE shows the actual translated strings. */
 export type GameLocale = WynHamLocales;
+
+// ─── Errors ───────────────────────────────────────────────────────────────────
+
+/** Every error the library can throw, identified by a stable string code. */
+export enum WynhamErrorCode {
+    // --- Configuration / validation, thrown before anything is sent to Discord ---
+    ClientMissing = "ClientMissing",
+    LocaleNotSupported = "LocaleNotSupported",
+    InvalidAntiSpamTime = "InvalidAntiSpamTime",
+    InvalidTurnTimeout = "InvalidTurnTimeout",
+    InvalidLifeCount = "InvalidLifeCount",
+    InteractionNotRepliable = "InteractionNotRepliable",
+
+    // --- Discord REST failures, mapped from `DiscordAPIError` ---
+    UnknownChannel = "UnknownChannel",
+    UnknownMessage = "UnknownMessage",
+    UnknownWebhook = "UnknownWebhook",
+    UnknownInteraction = "UnknownInteraction",
+    InteractionAlreadyAcknowledged = "InteractionAlreadyAcknowledged",
+    InvalidWebhookToken = "InvalidWebhookToken",
+    ArchivedThread = "ArchivedThread",
+    MissingAccess = "MissingAccess",
+    MissingPermissions = "MissingPermissions",
+    CannotSendEmptyMessage = "CannotSendEmptyMessage",
+    InvalidFormBody = "InvalidFormBody",
+    RateLimited = "RateLimited",
+    NetworkError = "NetworkError",
+    UnexpectedError = "UnexpectedError",
+    UnknownDiscordError = "UnknownDiscordError",
+}
+
+/** The Discord.js call the library was making when the error happened. */
+export enum DiscordAction {
+    EditReply = "editReply",
+    FollowUp = "followUp",
+    Reply = "reply",
+    Update = "update",
+    DeferUpdate = "deferUpdate",
+    EditMessage = "message.edit",
+}
+
+export interface WynhamGamesErrorData {
+    /** Extra context appended to the base message, e.g. `(received: 400)`. */
+    detail?: string | undefined;
+    /** The Discord.js call that failed. */
+    action?: DiscordAction | undefined;
+    /** The game that was running. */
+    game?: GameNameType | undefined;
+    /** Raw Discord error code (`10008`, `50013`, ...). */
+    discordCode?: number | string | undefined;
+    /** HTTP status of the failed request. */
+    status?: number | undefined;
+    /** HTTP method of the failed request. */
+    method?: string | undefined;
+    /** URL of the failed request. */
+    url?: string | undefined;
+    /** Whether the game can silently give up on this error. Defaults to the code's own behaviour. */
+    recoverable?: boolean | undefined;
+    /** The original error. */
+    cause?: unknown;
+}
+
+/** Context passed by the games to every guarded Discord call. */
+export interface GameCallContext {
+    /** The game that triggered the call. */
+    game?: GameNameType | undefined;
+}
+
+/** Full context of a guarded Discord call. */
+export interface DiscordCallContext extends GameCallContext {
+    /** The Discord.js call being made. */
+    action: DiscordAction;
+}
+
+/** Handler called for errors raised outside of any call the bot developer can `await`. */
+export type WynhamErrorHandler = (error: WynhamGamesError) => void;

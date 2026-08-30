@@ -1,3 +1,4 @@
+import { safeEdit, safeNotify, safeDeferUpdate, reportError } from "@/structures/Errors";
 import { GameNameType, type SnakeOptions, type IGame, type GameLocale, type SnakeLocale, type GameManagerType } from "@/structures/Types";
 
 import {
@@ -94,10 +95,12 @@ export default class Snake implements IGame {
     async launch(): Promise<void> {
         this.manager.cooldowns.replace(this.cooldownKey, 600_000);
 
-        const message = await this.interaction.editReply({
+        const message = await this.edit({
             components: [this.buildContainer(this.loc.start, this.colors.play)],
             flags: MessageFlags.IsComponentsV2,
         });
+
+        if (!message) return void this.cleanup();
 
         this.collector = message.createMessageComponentCollector({
             componentType: ComponentType.Button,
@@ -105,7 +108,7 @@ export default class Snake implements IGame {
             idle: this.turnTimeout,
             filter: btn => {
                 if (btn.user.id === this.player.id) return true;
-                btn.reply({
+                safeNotify(btn, {
                     embeds: [{ description: this.loc.notYourGame, color: Colors.Red }],
                     flags: MessageFlags.Ephemeral,
                 });
@@ -113,31 +116,33 @@ export default class Snake implements IGame {
             },
         });
 
-        this.collector.on("collect", (btn: ButtonInteraction) => this.handleButton(btn));
+        this.collector.on("collect", (btn: ButtonInteraction) => void this.handleButton(btn).catch(error => this.report(error)));
         this.collector.on("end", async (_, reason) => {
             if (reason === "time" || reason === "idle") {
-                await this.interaction
-                    .editReply({
+                try {
+                    await this.edit({
                         components: [this.buildContainer(this.loc.timeout(this.score), this.colors.lose, true)],
                         flags: MessageFlags.IsComponentsV2,
-                    })
-                    .catch(() => {});
+                    });
+                } catch (error) {
+                    this.report(error);
+                }
             }
         });
     }
 
     private async handleButton(btn: ButtonInteraction): Promise<void> {
-        await btn.deferUpdate();
+        // A dead interaction token cannot be acknowledged: skip this move.
+        if (!(await safeDeferUpdate(btn, { game: this.gameName }))) return;
         this.interaction = btn;
 
         const action = btn.customId.split("_")[1]!;
 
         if (action === "stop") {
-            this.cleanup();
-            return void (await this.interaction.editReply({
+            return void (await this.edit({
                 components: [this.buildContainer(this.loc.quit(this.score), this.colors.lose, true)],
                 flags: MessageFlags.IsComponentsV2,
-            }));
+            }).finally(() => this.cleanup()));
         }
 
         const direction = action as Direction;
@@ -148,25 +153,23 @@ export default class Snake implements IGame {
         this.step();
 
         if (this.won) {
-            this.cleanup();
-            return void (await this.interaction.editReply({
+            return void (await this.edit({
                 components: [this.buildContainer(this.loc.win(this.score), this.colors.win, true)],
                 flags: MessageFlags.IsComponentsV2,
-            }));
+            }).finally(() => this.cleanup()));
         }
 
         if (this.over) {
-            this.cleanup();
-            return void (await this.interaction.editReply({
+            return void (await this.edit({
                 components: [this.buildContainer(this.loc.gameOver(this.score), this.colors.lose, true)],
                 flags: MessageFlags.IsComponentsV2,
-            }));
+            }).finally(() => this.cleanup()));
         }
 
         this.collector?.resetTimer();
         this.manager.cooldowns.reset(this.cooldownKey, 600_000);
 
-        await this.interaction.editReply({
+        await this.edit({
             components: [this.buildContainer(this.loc.start, this.colors.play)],
             flags: MessageFlags.IsComponentsV2,
         });
@@ -255,6 +258,16 @@ export default class Snake implements IGame {
 
         if (!disabled) base.addActionRowComponents(this.buildControls());
         return base;
+    }
+
+    /** `editReply` on the game message, guarded by the library error handler. Resolves to `null` when the message is gone. */
+    private edit(options: Parameters<typeof safeEdit>[1]) {
+        return safeEdit(this.interaction, options, { game: this.gameName });
+    }
+
+    /** Reports an error raised from a collector — nothing can `await` it. */
+    private report(error: unknown): void {
+        reportError(error, { game: this.gameName });
     }
 
     private cleanup(): void {

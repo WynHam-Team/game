@@ -1,4 +1,4 @@
-import { InviteResult, type InviteLocale, type DifficultyLocale, type GameLocale, BotDifficulty, GameNameType, type GameOptionsType } from "./Types";
+import { BotDifficulty, GameNameType, InviteResult, WynhamErrorCode, type DifficultyLocale, type GameLocale, type GameOptionsType, type InviteLocale } from "@/structures/Types";
 import { locales } from "@/locales";
 
 import {
@@ -18,7 +18,8 @@ import {
     Locale,
 } from "discord.js";
 import { LRUCache } from "lru-cache";
-import { GameManager } from "./GameManager";
+import type { GameManager } from "@/structures/GameManager";
+import { safeDeferUpdate, safeEdit, safeFollowUp, safeMessageEdit, safeNotify, safeUpdate, WynhamGamesError } from "@/structures/Errors";
 
 /** Invite menu that waits for the challenged player's answer before starting the game. */
 export class MenuWaitPlayer {
@@ -49,11 +50,14 @@ export class MenuWaitPlayer {
     async waitForAnswer(): Promise<{ result: InviteResult; interaction: RepliableInteraction }> {
         const [challenger, challenged] = this.players;
 
-        const response = await this.interaction.followUp({
+        const response = await safeFollowUp(this.interaction, {
             components: [this.buildInviteContainer(challenger, challenged, this.locale.question(`<@${challenged.id}>`), Colors.Green)],
             flags: MessageFlags.IsComponentsV2,
             fetchReply: true,
         });
+
+        // The channel or the interaction token is gone — nothing to wait for.
+        if (!response) return { result: InviteResult.Timeout, interaction: this.interaction };
 
         this.manager.cooldowns.add(`${challenger.id}-${challenged.id}-${this.gameName}`, 45_000);
 
@@ -63,7 +67,7 @@ export class MenuWaitPlayer {
                 time: 45_000,
                 filter: b => {
                     if (b.user.id !== this.players[1].id) {
-                        b.reply({
+                        safeNotify(b, {
                             embeds: [{ description: this.locale.notYourChallenge, color: Colors.Red }],
                             flags: MessageFlags.Ephemeral,
                         });
@@ -75,18 +79,16 @@ export class MenuWaitPlayer {
             .catch(() => null);
 
         if (!btn) {
-            await this.interaction
-                .editReply({
-                    components: [this.buildInviteContainer(challenger, challenged, `${this.locale.timeout(challenged.username)}`, Colors.Red, true)],
-                })
-                .catch(() => {});
+            await safeEdit(this.interaction, {
+                components: [this.buildInviteContainer(challenger, challenged, `${this.locale.timeout(challenged.username)}`, Colors.Red, true)],
+            });
 
             this.manager.cooldowns.delete(`${challenger.id}-${challenged.id}-${this.gameName}`);
             return { result: InviteResult.Timeout, interaction: this.interaction };
         }
 
         if (btn.customId === "invite_decline") {
-            await btn.update({
+            await safeUpdate(btn, {
                 components: [this.buildInviteContainer(challenger, challenged, this.locale.declined(challenged.username), Colors.Red, true)],
             });
 
@@ -94,7 +96,7 @@ export class MenuWaitPlayer {
             return { result: InviteResult.Declined, interaction: this.interaction };
         }
 
-        await btn.deferUpdate().catch(() => {});
+        await safeDeferUpdate(btn);
         return { result: InviteResult.Accepted, interaction: this.interaction };
     }
 
@@ -150,11 +152,13 @@ export class MenuSelectDifficulty {
     async waitForAnswer(): Promise<{ difficulty: BotDifficulty; message: Message } | null> {
         const [challenger, challenged] = this.players;
 
-        const response = await this.interaction.followUp({
+        const response = await safeFollowUp(this.interaction, {
             components: [this.buildContainer()],
             flags: MessageFlags.IsComponentsV2,
             fetchReply: true,
         });
+
+        if (!response) return null;
 
         this.manager.cooldowns.add(`${challenger.id}-${challenged.id}-${this.gameName}`, 45_000);
 
@@ -164,7 +168,7 @@ export class MenuSelectDifficulty {
                 time: 45_000,
                 filter: b => {
                     if (b.user.id !== challenger.id) {
-                        b.reply({
+                        safeNotify(b, {
                             embeds: [{ description: this.locale.notYourChoice, color: Colors.Red }],
                             flags: MessageFlags.Ephemeral,
                         });
@@ -176,7 +180,7 @@ export class MenuSelectDifficulty {
             .catch(() => null);
 
         if (!btn) {
-            await response.edit({ components: [this.buildContainer(true, this.locale.expired, COLOR_TIMEOUT)] }).catch(() => {});
+            await safeMessageEdit(response, { components: [this.buildContainer(true, this.locale.expired, COLOR_TIMEOUT)] });
 
             this.manager.cooldowns.delete(`${challenger.id}-${challenged.id}-${this.gameName}`);
             return null;
@@ -186,7 +190,7 @@ export class MenuSelectDifficulty {
         if (!found) return null;
 
         const label = this.locale[found.key];
-        await btn.update({
+        await safeUpdate(btn, {
             components: [this.buildContainer(true, this.locale.starting(label))],
         });
 
@@ -207,10 +211,10 @@ export class MenuSelectDifficulty {
     }
 }
 
+/** Validates the options shared by every game. */
 export function gameCheck(options: GameOptionsType) {
-    if (options.turnTimeout) {
-        if (options.turnTimeout < 15) throw new Error(`The "turnTimeout" parameter must be greater than or equal to 15 (received: ${options.turnTimeout})`);
-        if (options.turnTimeout > 360) throw new Error(`The "turnTimeout" parameter must be less than or equal to 360 (received: ${options.turnTimeout})`);
+    if (options.turnTimeout && (options.turnTimeout < 15 || options.turnTimeout > 360)) {
+        throw new WynhamGamesError(WynhamErrorCode.InvalidTurnTimeout, { detail: `(received: ${options.turnTimeout})` });
     }
 }
 

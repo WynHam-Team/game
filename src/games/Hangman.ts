@@ -1,4 +1,5 @@
-import { GameNameType, type HangmanOptions, type IGame, type GameLocale, type HangmanLocale, type GameManagerType } from "@/structures/Types";
+import { safeDeferUpdate, safeDiscordCall, safeEdit, safeFollowUp, safeNotify, safeReply, reportError, WynhamGamesError } from "@/structures/Errors";
+import { DiscordAction, GameNameType, WynhamErrorCode, type GameLocale, type GameManagerType, type HangmanLocale, type HangmanOptions, type IGame } from "@/structures/Types";
 import * as varHang from "@/variables";
 import {
     ActionRowBuilder,
@@ -37,7 +38,7 @@ export default class Hangman implements IGame {
     // Letters and full words already tried (correct or not).
     private readonly guessed = new Set<string>();
     private wrongCount = 0;
-    private isModal: boolean = false;
+    private isModal = false;
     private collector: InteractionCollector<any> | null = null;
     private readonly turnTimeout: number;
     private readonly cooldownKey: string;
@@ -59,7 +60,7 @@ export default class Hangman implements IGame {
         };
 
         this.lifeCount = options?.lifeCount ?? 6;
-        if (this.lifeCount >= 10) throw new Error(`The parameter "lifeCount" must be lower than 10 (received: ${this.lifeCount})`);
+        if (this.lifeCount >= 10) throw new WynhamGamesError(WynhamErrorCode.InvalidLifeCount, { detail: `(received: ${this.lifeCount})`, game: this.gameName });
 
         this.title = options.lang?.title ?? this.loc.title;
         this.word = this.loc.words[Math.floor(Math.random() * this.loc.words.length)]!;
@@ -77,19 +78,20 @@ export default class Hangman implements IGame {
         const player = this.players[this.currentPlayer]!;
 
         if (components.user.id !== player.id) {
-            return void (await components.reply({
+            return void (await safeReply(components, {
                 embeds: [{ description: this.loc.notYourTurn, color: Colors.Red }],
                 flags: MessageFlags.Ephemeral,
             }));
         }
 
         if (components.isStringSelectMenu()) {
-            await components.deferUpdate();
+            // A dead interaction token cannot be acknowledged: skip this guess.
+            if (!(await safeDeferUpdate(components, { game: this.gameName }))) return;
             this.interaction = components;
 
             const letter = components.values[0]!.toUpperCase();
             if (this.guessed.has(letter)) {
-                return void (await components.followUp({
+                return void (await this.followUp(components, {
                     embeds: [{ description: this.loc.alreadyGuessed(letter), color: Colors.Red }],
                     flags: MessageFlags.Ephemeral,
                 }));
@@ -101,7 +103,7 @@ export default class Hangman implements IGame {
             const wordKnown = this.wordLetters.every(l => this.guessed.has(l));
             if (wordKnown) {
                 this.cleanup();
-                return void (await this.interaction.editReply({
+                return void (await this.edit({
                     components: [this.buildContainer(this.loc.win(player.username, this.word), this.colors.win, true)],
                     flags: MessageFlags.IsComponentsV2,
                 }));
@@ -109,7 +111,7 @@ export default class Hangman implements IGame {
 
             if (this.wrongCount >= this.lifeCount) {
                 this.cleanup();
-                return void (await this.interaction.editReply({
+                return void (await this.edit({
                     components: [this.buildContainer(this.loc.lose(this.word), this.colors.lose, true)],
                     flags: MessageFlags.IsComponentsV2,
                 }));
@@ -121,12 +123,14 @@ export default class Hangman implements IGame {
             this.currentPlayer = this.currentPlayer === 0 ? 1 : 0;
             const next = this.players[this.currentPlayer]!;
 
-            await this.interaction.editReply({
+            await this.edit({
                 components: [this.buildContainer(this.loc.turn(next.username))],
                 flags: MessageFlags.IsComponentsV2,
             });
         } else if (components.isButton()) {
-            await components.showModal(this.buildModalWord());
+            // `showModal` acknowledges the interaction: if that token is dead, there is no modal to wait for.
+            const shown = await safeDiscordCall(() => components.showModal(this.buildModalWord()), { action: DiscordAction.Reply, game: this.gameName });
+            if (shown === null) return;
 
             if (this.isModal) return;
             this.isModal = true;
@@ -136,18 +140,18 @@ export default class Hangman implements IGame {
             if (!modalSubmit) return;
             this.isModal = false;
 
-            await modalSubmit.deferUpdate();
+            if (!(await safeDeferUpdate(modalSubmit, { game: this.gameName }))) return;
 
             const guess = modalSubmit.fields.getTextInputValue("value").toUpperCase().trim();
             if (guess === this.word) {
                 this.cleanup();
-                return void (await this.interaction.editReply({
+                return void (await this.edit({
                     components: [this.buildContainer(this.loc.win(player.username, this.word), this.colors.win, true)],
                     flags: MessageFlags.IsComponentsV2,
                 }));
             } else {
                 if (this.guessed.has(guess)) {
-                    return void (await modalSubmit.followUp({
+                    return void (await this.followUp(modalSubmit, {
                         embeds: [{ description: this.loc.alreadyGuessedWord(guess), color: Colors.Red }],
                         flags: MessageFlags.Ephemeral,
                     }));
@@ -160,7 +164,7 @@ export default class Hangman implements IGame {
 
                 if (this.wrongCount >= this.lifeCount) {
                     this.cleanup();
-                    return void (await this.interaction.editReply({
+                    return void (await this.edit({
                         components: [this.buildContainer(this.loc.lose(this.word), this.colors.lose, true)],
                         flags: MessageFlags.IsComponentsV2,
                     }));
@@ -172,7 +176,7 @@ export default class Hangman implements IGame {
                 this.currentPlayer = this.currentPlayer === 0 ? 1 : 0;
                 const next = this.players[this.currentPlayer]!;
 
-                await this.interaction.editReply({
+                await this.edit({
                     components: [this.buildContainer(this.loc.turn(next.username))],
                     flags: MessageFlags.IsComponentsV2,
                 });
@@ -225,24 +229,25 @@ export default class Hangman implements IGame {
     private buildModalWord() {
         const textInputWord = new TextInputBuilder().setCustomId("value").setStyle(TextInputStyle.Paragraph).setMaxLength(50).setMinLength(1);
         const labelWord = new LabelBuilder().setLabel(this.loc.modalLabel).setTextInputComponent(textInputWord);
-        const modal = new ModalBuilder().setTitle(this.loc.modalTitle).setCustomId("hangman_mdl").setLabelComponents(labelWord);
-        return modal;
+        return new ModalBuilder().setTitle(this.loc.modalTitle).setCustomId("hangman_mdl").setLabelComponents(labelWord);
     }
 
     async launch(): Promise<void> {
         this.manager.cooldowns.replace(this.cooldownKey, 300_000);
 
-        const message = await this.interaction.editReply({
+        const message = await this.edit({
             components: [this.buildContainer(this.loc.firstTurn(this.players[this.currentPlayer]!.username))],
             flags: MessageFlags.IsComponentsV2,
         });
+
+        if (!message) return void this.cleanup();
 
         this.collector = message.createMessageComponentCollector({
             time: 300_000,
             idle: this.turnTimeout,
             filter: i => {
                 if (this.players.some(p => p.id === i.user.id)) return true;
-                i.reply({
+                safeNotify(i, {
                     embeds: [{ description: this.loc.notYourGame, color: Colors.Red }],
                     flags: MessageFlags.Ephemeral,
                 });
@@ -250,17 +255,36 @@ export default class Hangman implements IGame {
             },
         });
 
-        this.collector.on("collect", (i: StringSelectMenuInteraction | ModalSubmitInteraction | ButtonInteraction) => this.handleComponents(i));
+        this.collector.on("collect", (i: StringSelectMenuInteraction | ModalSubmitInteraction | ButtonInteraction) => void this.handleComponents(i).catch(error => this.report(error)));
         this.collector.on("end", async (_, reason) => {
             if (reason === "time" || reason === "idle") {
-                await this.interaction
-                    .editReply({
+                try {
+                    await this.edit({
                         components: [this.buildContainer(this.loc.timeout(this.word), this.colors.lose, true)],
                         flags: MessageFlags.IsComponentsV2,
-                    })
-                    .catch(() => {});
+                    });
+                } catch (error) {
+                    this.report(error);
+                } finally {
+                    this.cleanup();
+                }
             }
         });
+    }
+
+    /** `editReply` on the game message, guarded by the library error handler. Resolves to `null` when the message is gone. */
+    private edit(options: Parameters<typeof safeEdit>[1]) {
+        return safeEdit(this.interaction, options, { game: this.gameName });
+    }
+
+    /** `followUp` guarded by the library error handler. */
+    private followUp(interaction: Parameters<typeof safeFollowUp>[0], options: Parameters<typeof safeFollowUp>[1]) {
+        return safeFollowUp(interaction, options, { game: this.gameName });
+    }
+
+    /** Reports an error raised from a collector — nothing can `await` it. */
+    private report(error: unknown): void {
+        reportError(error, { game: this.gameName });
     }
 
     private cleanup(): void {

@@ -1,3 +1,4 @@
+import { safeEdit, safeFollowUp, safeNotify, safeDeferUpdate, reportError } from "@/structures/Errors";
 import { GameNameType, InputType, type Connect4Options, type IGame, type GameManagerType, type Connect4Locale, type GameLocale } from "@/structures/Types";
 
 import {
@@ -176,12 +177,12 @@ export default class Connect4 implements IGame {
             .addTextDisplayComponents(text => text.setContent(this.renderBoard()))
             .addSeparatorComponents(sep => sep.setDivider(true).setSpacing(SeparatorSpacingSize.Small))
             .addTextDisplayComponents(text => text.setContent(status));
-        return this.inputType === "select" ? base.addActionRowComponents(...this.createSelectMenu(disabled)) : base.addActionRowComponents(...this.createButtons(disabled));
+        return this.inputType === InputType.SelectMenu ? base.addActionRowComponents(...this.createSelectMenu(disabled)) : base.addActionRowComponents(...this.createButtons(disabled));
     }
 
     private startTurnTimer(): void {
         if (this.turnTimer) clearTimeout(this.turnTimer);
-        this.turnTimer = setTimeout(() => this.handleTurnTimeout(), this.turnTimeout);
+        this.turnTimer = setTimeout(() => void this.handleTurnTimeout().catch(error => this.report(error)), this.turnTimeout);
     }
 
     private async handleTurnTimeout(): Promise<void> {
@@ -189,7 +190,7 @@ export default class Connect4 implements IGame {
 
         if (this.consecutiveMisses >= 2) {
             this.cleanup();
-            await this.interaction.editReply({
+            await this.edit({
                 components: [this.buildContainer(this.loc.cancelledBothMissed, this.colors.draw, true)],
                 flags: MessageFlags.IsComponentsV2,
             });
@@ -200,7 +201,7 @@ export default class Connect4 implements IGame {
         const next = this.players[this.currentPlayer]!;
         const timestamp = String(Math.floor((Date.now() + this.turnTimeout) / 1000));
 
-        await this.interaction.editReply({
+        await this.edit({
             components: [this.buildContainer(this.loc.turnTimeout(this.cellEmoji(this.currentPlayer + 1), next.username, timestamp), this.colors.play)],
             flags: MessageFlags.IsComponentsV2,
         });
@@ -215,17 +216,19 @@ export default class Connect4 implements IGame {
         const firstTimestamp = String(Math.floor((Date.now() + this.turnTimeout) / 1000));
         const firstStatus = this.loc.firstTurn(this.cellEmoji(this.currentPlayer + 1), firstPlayer.username, firstTimestamp);
 
-        const message = await this.interaction.editReply({
+        const message = await this.edit({
             components: [this.buildContainer(firstStatus, this.colors.play)],
             flags: MessageFlags.IsComponentsV2,
         });
 
+        if (!message) return void this.cleanup();
+
         this.collector = message.createMessageComponentCollector({
-            componentType: this.inputType === "select" ? ComponentType.StringSelect : ComponentType.Button,
+            componentType: this.inputType === InputType.SelectMenu ? ComponentType.StringSelect : ComponentType.Button,
             time: 300_000,
             filter: i => {
                 if (this.players.some(p => p.id === i.user.id)) return true;
-                i.reply({
+                safeNotify(i, {
                     embeds: [{ description: this.loc.notYourGame, color: Colors.Red }],
                     flags: MessageFlags.Ephemeral,
                 });
@@ -234,17 +237,22 @@ export default class Connect4 implements IGame {
         });
 
         this.collector.on("collect", async interactionButton => {
-            const col = this.inputType === "select" ? Number(interactionButton.values[0]) : Number(interactionButton.customId.split("_")[1]);
-            await this.playMove(col, interactionButton);
+            const col = this.inputType === InputType.SelectMenu ? Number(interactionButton.values[0]) : Number(interactionButton.customId.split("_")[1]);
+            await this.playMove(col, interactionButton).catch(error => this.report(error));
         });
 
         this.collector.on("end", async (_, reason) => {
-            this.cleanup();
-            if (reason === "time") {
-                await this.interaction.editReply({
-                    components: [this.buildContainer(this.loc.timeout, this.colors.draw, true)],
-                    flags: MessageFlags.IsComponentsV2,
-                });
+            if (reason === "time" || reason === "idle") {
+                try {
+                    await this.edit({
+                        components: [this.buildContainer(this.loc.timeout, this.colors.draw, true)],
+                        flags: MessageFlags.IsComponentsV2,
+                    });
+                } catch (error) {
+                    this.report(error);
+                } finally {
+                    this.cleanup();
+                }
             }
         });
 
@@ -252,12 +260,13 @@ export default class Connect4 implements IGame {
     }
 
     private async playMove(col: number, component: ButtonInteraction | StringSelectMenuInteraction): Promise<void> {
-        await component.deferUpdate();
+        // A dead interaction token cannot be acknowledged: skip this move.
+        if (!(await safeDeferUpdate(component, { game: this.gameName }))) return;
         this.interaction = component;
 
         const player = this.players[this.currentPlayer]!;
         if (component.user.id !== player.id) {
-            return void (await component.followUp({
+            return void (await this.followUp(component, {
                 embeds: [{ description: this.loc.notYourTurn, color: Colors.Red }],
                 flags: MessageFlags.Ephemeral,
             }));
@@ -265,7 +274,7 @@ export default class Connect4 implements IGame {
 
         const row = this.drop(col);
         if (row === -1) {
-            return void (await component.followUp({
+            return void (await this.followUp(component, {
                 embeds: [{ description: this.loc.columnFull, color: Colors.Red }],
                 flags: MessageFlags.Ephemeral,
             }));
@@ -274,7 +283,7 @@ export default class Connect4 implements IGame {
 
         if (this.checkWin(row, col)) {
             this.cleanup();
-            return void (await this.interaction.editReply({
+            return void (await this.edit({
                 components: [this.buildContainer(this.loc.win(this.cellEmoji(this.currentPlayer + 1), player.username), this.colors.win, true)],
                 flags: MessageFlags.IsComponentsV2,
             }));
@@ -282,7 +291,7 @@ export default class Connect4 implements IGame {
 
         if (this.isDraw()) {
             this.cleanup();
-            return void (await this.interaction.editReply({
+            return void (await this.edit({
                 components: [this.buildContainer(this.loc.draw, this.colors.draw, true)],
                 flags: MessageFlags.IsComponentsV2,
             }));
@@ -295,7 +304,7 @@ export default class Connect4 implements IGame {
         this.manager.cooldowns.reset(this.cooldownKey, 300_000);
         this.collector?.resetTimer();
 
-        await this.interaction.editReply({
+        await this.edit({
             components: [this.buildContainer(this.loc.turn(this.cellEmoji(this.currentPlayer + 1), next.username, timestamp), this.colors.play)],
             flags: MessageFlags.IsComponentsV2,
         });
@@ -303,11 +312,27 @@ export default class Connect4 implements IGame {
         this.startTurnTimer();
     }
 
+    /** `editReply` on the game message, guarded by the library error handler. Resolves to `null` when the message is gone. */
+    private edit(options: Parameters<typeof safeEdit>[1]) {
+        return safeEdit(this.interaction, options, { game: this.gameName });
+    }
+
+    /** `followUp` guarded by the library error handler. */
+    private followUp(interaction: Parameters<typeof safeFollowUp>[0], options: Parameters<typeof safeFollowUp>[1]) {
+        return safeFollowUp(interaction, options, { game: this.gameName });
+    }
+
+    /** Reports an error raised from a collector or a turn timer — nothing can `await` those. */
+    private report(error: unknown): void {
+        reportError(error, { game: this.gameName });
+    }
+
     private cleanup(): void {
         if (this.turnTimer) {
             clearTimeout(this.turnTimer);
             this.turnTimer = null;
         }
+
         if (this.collector) {
             this.collector.stop("cleanup");
             this.collector = null;

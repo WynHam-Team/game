@@ -123,13 +123,13 @@ Every option object shares the `players` field and most share `turnTimeout`, `lo
 
 ### `GameNameType.Connect4` — `Connect4Options`
 
-| Option                 | Type        | Default   | Description                                   |
-| ---------------------- | ----------- | --------- | --------------------------------------------- |
-| `theme.emojis.player1` | `string`    | `🔴`      | Player 1 pieces.                              |
-| `theme.emojis.player2` | `string`    | `🟡`      | Player 2 pieces.                              |
-| `theme.emojis.empty`   | `string`    | `⬛`      | Empty cells.                                  |
-| `theme.emojis.win`     | `string`    | `⚪`      | Winning pieces.                               |
-| `theme.inputType`      | `InputType` | `Buttons` | Column input mode: `Buttons` or `SelectMenu`. |
+| Option                 | Type          | Default   | Description                                                                        |
+| ---------------------- | ------------- | --------- | ---------------------------------------------------------------------------------- |
+| `theme.emojis.player1` | `string`      | `🔴`      | Player 1 pieces.                                                                   |
+| `theme.emojis.player2` | `string`      | `🟡`      | Player 2 pieces.                                                                   |
+| `theme.emojis.empty`   | `string`      | `⬛`      | Empty cells.                                                                       |
+| `theme.emojis.win`     | `string`      | `⚪`      | Winning pieces.                                                                    |
+| `theme.inputType`      | `InputType`   | `Buttons` | Column input mode: `Buttons` or `SelectMenu`.                                      |
 | `theme.buttonStyle`    | `ButtonStyle` | `Primary` | Style of the column input buttons: `Primary`, `Secondary`, `Success`, or `Danger`. |
 
 ```ts
@@ -185,18 +185,18 @@ The bot opponent behaves differently per difficulty:
 
 > **Single-player.** Snake does **not** use the shared `players` / `lang.inviteTitle` fields. It takes a single `player` and starts immediately — no invite is sent.
 
-| Option               | Type     | Default | Description                                                          |
-| -------------------- | -------- | ------- | ------------------------------------------------------------------- |
-| `player`             | `User`   | —       | **Required.** The player (must not be a bot).                       |
-| `turnTimeout`        | `number` | `30`    | Max seconds the player can stay idle between two moves (15–360).     |
-| `boardWidth`         | `number` | `10`    | Board width in cells (clamped 5–12).                                |
-| `boardHeight`        | `number` | `10`    | Board height in cells (clamped 5–12).                               |
+| Option               | Type     | Default    | Description                                                      |
+| -------------------- | -------- | ---------- | ---------------------------------------------------------------- |
+| `player`             | `User`   | —          | **Required.** The player (must not be a bot).                    |
+| `turnTimeout`        | `number` | `30`       | Max seconds the player can stay idle between two moves (15–360). |
+| `boardWidth`         | `number` | `10`       | Board width in cells (clamped 5–12).                             |
+| `boardHeight`        | `number` | `10`       | Board height in cells (clamped 5–12).                            |
 | `theme.colors.lose`  | `number` | `0x808080` | Color on game over / timeout (replaces the shared `draw` color). |
-| `theme.emojis.head`  | `string` | `🟢`    | Snake head.                                                         |
-| `theme.emojis.body`  | `string` | `🟩`    | Snake body.                                                         |
-| `theme.emojis.food`  | `string` | `🍎`    | Food.                                                               |
-| `theme.emojis.empty` | `string` | `⬛`    | Empty cells.                                                        |
-| `lang.title`         | `string` | `"Snake"` | Title shown on the game board.                                     |
+| `theme.emojis.head`  | `string` | `🟢`       | Snake head.                                                      |
+| `theme.emojis.body`  | `string` | `🟩`       | Snake body.                                                      |
+| `theme.emojis.food`  | `string` | `🍎`       | Food.                                                            |
+| `theme.emojis.empty` | `string` | `⬛`       | Empty cells.                                                     |
+| `lang.title`         | `string` | `"Snake"`  | Title shown on the game board.                                   |
 
 The player moves the snake one cell per button press (⬅️ ⬆️ ⬇️ ➡️) and can quit with ⏹️. Eating the 🍎 grows the snake and increases the score; hitting a wall or the snake's own body ends the game.
 
@@ -231,6 +231,48 @@ const locale = locales[interaction.locale] ?? locales[Locale.EnglishUS];
 
 Or simply pass `interaction.locale` (or `interaction.guildLocale`) as the `locale` option when creating a game.
 
+## Error handling
+
+Every Discord call the library makes (`editReply`, `followUp`, `reply`, `update`, `deferUpdate`) goes through `safeDiscordCall`, which turns a raw `DiscordAPIError` into a `WynhamGamesError` carrying a stable `code` — no need to compare Discord numbers by hand.
+
+Two behaviours, depending on the failure:
+
+- **Recoverable** (`10008` message deleted, `10062` unknown interaction, `50027` expired token, `10003` unknown channel, `40060` already acknowledged, `50083` archived thread): the call resolves to `null` and the game stops cleanly. Nothing is thrown.
+- **Everything else** (`50013` missing permissions, `50001` missing access, `50035` invalid payload, rate limits, network errors): a `WynhamGamesError` is thrown, so `createGame()` rejects and your command handler sees it.
+
+```ts
+import { GameManager, GameNameType, WynhamGamesError, WynhamErrorCode } from "wynham-games";
+
+try {
+    await manager.createGame(GameNameType.Snake, interaction, { player: interaction.user });
+} catch (error) {
+    if (error instanceof WynhamGamesError) {
+        console.error(error.code); // "MissingPermissions"
+        console.error(error.discordCode); // 50013
+        console.error(error.status); // 403
+        console.error(error.action); // "editReply"
+        console.error(error.game); // "Snake"
+        console.error(error.cause); // the original DiscordAPIError
+
+        if (error.code === WynhamErrorCode.MissingPermissions) {
+            await interaction.followUp({ content: "I need permission to edit my messages here.", flags: MessageFlags.Ephemeral });
+        }
+    }
+}
+```
+
+Errors raised **after** `createGame()` resolved — from a component collector or a turn timer — cannot be awaited by your code, so they are reported instead of crashing the process. They go to `console.error` by default; route them to your own logger with `setErrorHandler`:
+
+```ts
+import { setErrorHandler } from "wynham-games";
+
+setErrorHandler(error => logger.error({ code: error.code, discordCode: error.discordCode, game: error.game }, error.message));
+```
+
+Configuration mistakes use the same error type, before any request is sent: `ClientMissing`, `LocaleNotSupported`, `InvalidAntiSpamTime`, `InvalidTurnTimeout`, `InvalidLifeCount`, `InteractionNotRepliable`.
+
+The guarded helpers are exported too, if you want the same behaviour in your own code: `safeDiscordCall`, `safeEdit`, `safeFollowUp`, `safeReply`, `safeNotify`, `safeUpdate`, `safeDeferUpdate`, `safeMessageEdit`, plus `toWynhamError` and `isWynhamGamesError`.
+
 ## Enums reference
 
 ```ts
@@ -260,6 +302,39 @@ enum InviteResult {
     Accepted,
     Declined,
     Timeout,
+}
+enum WynhamErrorCode {
+    // configuration
+    ClientMissing,
+    LocaleNotSupported,
+    InvalidAntiSpamTime,
+    InvalidTurnTimeout,
+    InvalidLifeCount,
+    InteractionNotRepliable,
+    // Discord REST
+    UnknownChannel,
+    UnknownMessage,
+    UnknownWebhook,
+    UnknownInteraction,
+    InteractionAlreadyAcknowledged,
+    InvalidWebhookToken,
+    ArchivedThread,
+    MissingAccess,
+    MissingPermissions,
+    CannotSendEmptyMessage,
+    InvalidFormBody,
+    RateLimited,
+    NetworkError,
+    UnexpectedError,
+    UnknownDiscordError,
+}
+enum DiscordAction {
+    EditReply,
+    FollowUp,
+    Reply,
+    Update,
+    DeferUpdate,
+    EditMessage,
 }
 ```
 

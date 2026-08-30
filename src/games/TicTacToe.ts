@@ -1,3 +1,4 @@
+import { safeEdit, safeFollowUp, safeNotify, safeDeferUpdate, reportError } from "@/structures/Errors";
 import { BotDifficulty, GameNameType, type TicTacToeOptions, type IGame, type GameLocale, type TicTacToeLocale, type GameManagerType } from "@/structures/Types";
 
 import {
@@ -136,10 +137,12 @@ export default class TicTacToe implements IGame {
         const emoji = this.currentPlayer === 0 ? this.emojis.p1 : this.emojis.p2;
         const status = this.loc.turn(emoji, first.username);
 
-        const message = await this.interaction.editReply({
+        const message = await this.edit({
             components: [this.buildContainer(status, this.colors.play)],
             flags: MessageFlags.IsComponentsV2,
         });
+
+        if (!message) return void this.cleanup();
 
         this.collector = message.createMessageComponentCollector({
             componentType: ComponentType.Button,
@@ -147,7 +150,7 @@ export default class TicTacToe implements IGame {
             idle: this.turnTimeout,
             filter: btn => {
                 if (this.players.some(p => p.id === btn.user.id)) return true;
-                btn.reply({
+                safeNotify(btn, {
                     embeds: [{ description: this.loc.notYourGame, color: Colors.Red }],
                     flags: MessageFlags.Ephemeral,
                 });
@@ -155,26 +158,31 @@ export default class TicTacToe implements IGame {
             },
         });
 
-        this.collector.on("collect", (btn: ButtonInteraction) => this.handleButton(btn));
+        this.collector.on("collect", (btn: ButtonInteraction) => void this.handleButton(btn).catch(error => this.report(error)));
         this.collector.on("end", async (_, reason) => {
             if (reason === "time" || reason === "idle") {
-                await this.interaction.editReply({
-                    components: [this.buildContainer(this.loc.timeout, this.colors.draw, true)],
-                    flags: MessageFlags.IsComponentsV2,
-                });
+                try {
+                    await this.edit({
+                        components: [this.buildContainer(this.loc.timeout, this.colors.draw, true)],
+                        flags: MessageFlags.IsComponentsV2,
+                    });
+                } catch (error) {
+                    this.report(error);
+                }
             }
         });
 
-        if (first.bot) setTimeout(() => this.playBotMove().catch(() => {}), 800);
+        if (first.bot) setTimeout(() => void this.playBotMove().catch(error => this.report(error)), 800);
     }
 
     private async handleButton(components: ButtonInteraction): Promise<void> {
         const player = this.players[this.currentPlayer]!;
-        await components.deferUpdate();
+        // A dead interaction token cannot be acknowledged: skip this move.
+        if (!(await safeDeferUpdate(components, { game: this.gameName }))) return;
         this.interaction = components;
 
         if (components.user.id !== player.id) {
-            return void (await components.followUp({
+            return void (await this.followUp(components, {
                 embeds: [{ description: this.loc.notYourTurn, color: Colors.Red }],
                 flags: MessageFlags.Ephemeral,
             }));
@@ -182,7 +190,7 @@ export default class TicTacToe implements IGame {
 
         const cell = Number(components.customId.replace("ttt_", ""));
         if (this.board[cell] !== 0) {
-            return void components.followUp({
+            return void this.followUp(components, {
                 embeds: [{ description: this.loc.cellTaken, color: Colors.Red }],
                 flags: MessageFlags.Ephemeral,
             });
@@ -193,7 +201,7 @@ export default class TicTacToe implements IGame {
         if (this.checkWin()) {
             this.cleanup();
             const emoji = this.currentPlayer === 0 ? this.emojis.p1 : this.emojis.p2;
-            return void (await this.interaction.editReply({
+            return void (await this.edit({
                 components: [this.buildContainer(this.loc.win(emoji, player.username), this.colors.win, true)],
                 flags: MessageFlags.IsComponentsV2,
             }));
@@ -201,7 +209,7 @@ export default class TicTacToe implements IGame {
 
         if (this.isDraw()) {
             this.cleanup();
-            return void (await this.interaction.editReply({
+            return void (await this.edit({
                 components: [this.buildContainer(this.loc.draw, this.colors.draw, true)],
                 flags: MessageFlags.IsComponentsV2,
             }));
@@ -214,12 +222,12 @@ export default class TicTacToe implements IGame {
         const next = this.players[this.currentPlayer]!;
         const emoji = this.currentPlayer === 0 ? this.emojis.p1 : this.emojis.p2;
 
-        await this.interaction.editReply({
+        await this.edit({
             components: [this.buildContainer(this.loc.turn(emoji, next.username), this.colors.play)],
             flags: MessageFlags.IsComponentsV2,
         });
 
-        if (next.bot) setTimeout(() => this.playBotMove().catch(() => {}), 800);
+        if (next.bot) setTimeout(() => void this.playBotMove().catch(error => this.report(error)), 800);
     }
 
     private async playBotMove(): Promise<void> {
@@ -230,7 +238,7 @@ export default class TicTacToe implements IGame {
         if (this.checkWin()) {
             this.cleanup();
             const emoji = this.currentPlayer === 0 ? this.emojis.p1 : this.emojis.p2;
-            return void (await this.interaction.editReply({
+            return void (await this.edit({
                 components: [this.buildContainer(this.loc.win(emoji, player.username), this.colors.win, true)],
                 flags: MessageFlags.IsComponentsV2,
             }));
@@ -238,7 +246,7 @@ export default class TicTacToe implements IGame {
 
         if (this.isDraw()) {
             this.cleanup();
-            return void (await this.interaction.editReply({
+            return void (await this.edit({
                 components: [this.buildContainer(this.loc.draw, this.colors.draw, true)],
                 flags: MessageFlags.IsComponentsV2,
             }));
@@ -251,7 +259,7 @@ export default class TicTacToe implements IGame {
         const next = this.players[this.currentPlayer]!;
         const emoji = this.currentPlayer === 0 ? this.emojis.p1 : this.emojis.p2;
 
-        await this.interaction.editReply({
+        await this.edit({
             components: [this.buildContainer(this.loc.turn(emoji, next.username), this.colors.play)],
             flags: MessageFlags.IsComponentsV2,
         });
@@ -324,6 +332,21 @@ export default class TicTacToe implements IGame {
             if (beta <= alpha) break;
         }
         return best;
+    }
+
+    /** `editReply` on the game message, guarded by the library error handler. Resolves to `null` when the message is gone. */
+    private edit(options: Parameters<typeof safeEdit>[1]) {
+        return safeEdit(this.interaction, options, { game: this.gameName });
+    }
+
+    /** `followUp` guarded by the library error handler. */
+    private followUp(interaction: Parameters<typeof safeFollowUp>[0], options: Parameters<typeof safeFollowUp>[1]) {
+        return safeFollowUp(interaction, options, { game: this.gameName });
+    }
+
+    /** Reports an error raised from a collector or the bot move timer — nothing can `await` those. */
+    private report(error: unknown): void {
+        reportError(error, { game: this.gameName });
     }
 
     private cleanup(): void {
