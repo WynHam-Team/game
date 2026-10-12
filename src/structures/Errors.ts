@@ -1,21 +1,22 @@
 import { DiscordAPIError, HTTPError, RESTJSONErrorCodes, type Message, type MessageComponentInteraction, type ModalSubmitInteraction, type RepliableInteraction } from "discord.js";
 import { DiscordAction, WynhamErrorCode, type DiscordCallContext, type GameCallContext, type GameNameType, type WynhamErrorHandler, type WynhamGamesErrorData } from "@/structures/Types";
 
-/** Base message for each code — the detail and the REST context are appended by the error itself. */
+/** Base message for each code. The detail and the REST context are appended by the error itself. */
 const ErrorMessages: Record<WynhamErrorCode, string> = {
     [WynhamErrorCode.ClientMissing]: "A Discord.js Client is required to create a GameManager.",
     [WynhamErrorCode.LocaleNotSupported]: "This locale is not supported.",
     [WynhamErrorCode.InvalidAntiSpamTime]: 'The "antiSpam.time" option must be greater than 0.',
     [WynhamErrorCode.InvalidTurnTimeout]: 'The "turnTimeout" option must be between 15 and 360 seconds.',
-    [WynhamErrorCode.InvalidLifeCount]: 'The "lifeCount" option must be lower than 10.',
+    [WynhamErrorCode.InvalidColor]: "Colors must be integers between 0x000000 and 0xffffff.",
+    [WynhamErrorCode.InvalidLifeCount]: 'The "lifeCount" option must be an integer between 1 and 9.',
     [WynhamErrorCode.InteractionNotRepliable]: "The interaction is not repliable.",
 
     [WynhamErrorCode.UnknownChannel]: "The channel the game was played in no longer exists.",
-    [WynhamErrorCode.UnknownMessage]: "The game message no longer exists — it was probably deleted.",
+    [WynhamErrorCode.UnknownMessage]: "The game message no longer exists, it was probably deleted.",
     [WynhamErrorCode.UnknownWebhook]: "The interaction webhook no longer exists.",
-    [WynhamErrorCode.UnknownInteraction]: "The interaction is unknown to Discord — its 3 second window expired or it was already handled.",
+    [WynhamErrorCode.UnknownInteraction]: "The interaction is unknown to Discord: its 3 second window expired or it was already handled.",
     [WynhamErrorCode.InteractionAlreadyAcknowledged]: "The interaction has already been acknowledged (replied to or deferred).",
-    [WynhamErrorCode.InvalidWebhookToken]: "The interaction token expired — an interaction reply can only be edited for 15 minutes.",
+    [WynhamErrorCode.InvalidWebhookToken]: "The interaction token expired. An interaction reply can only be edited for 15 minutes.",
     [WynhamErrorCode.ArchivedThread]: "The thread the game was played in is archived or locked.",
     [WynhamErrorCode.MissingAccess]: "The bot cannot access this channel.",
     [WynhamErrorCode.MissingPermissions]: "The bot is missing the permissions required to send or edit the game message.",
@@ -62,7 +63,7 @@ const RECOVERABLE_CODES: ReadonlySet<WynhamErrorCode> = new Set([
  * on without ever comparing raw Discord numbers.
  */
 export class WynhamGamesError extends Error {
-    /** Stable library code — use this instead of parsing the message. */
+    /** Stable library code. Use it instead of parsing the message. */
     public readonly code: WynhamErrorCode;
     /** The Discord.js call that failed, when the error comes from Discord. */
     public readonly action?: DiscordAction | undefined;
@@ -173,8 +174,8 @@ export function toWynhamError(error: unknown, context: GameCallContext & { actio
  * Runs a Discord.js call and normalises its failures.
  *
  * - Resolves with the call result when it succeeds.
- * - Resolves with `null` when the failure is recoverable — the game message was
- *   deleted, the interaction token expired, the thread was archived... There is
+ * - Resolves with `null` when the failure is recoverable (the game message was
+ *   deleted, the interaction token expired, the thread was archived...). There is
  *   nothing to do but stop the game.
  * - Throws a {@link WynhamGamesError} otherwise (missing permissions, invalid
  *   payload, rate limit, network error), so the bot developer actually sees it.
@@ -199,7 +200,7 @@ let errorHandler: WynhamErrorHandler = error => console.error(`[wynham-games] ${
 
 /**
  * Overrides how the library reports errors raised from detached handlers
- * (component collectors, turn timers) — those cannot be awaited by the bot, so
+ * (component collectors, turn timers). Those cannot be awaited by the bot, so
  * they are logged instead of thrown. Defaults to `console.error`.
  *
  * @example
@@ -219,7 +220,7 @@ export function reportError(error: unknown, context: GameCallContext = {}): void
     try {
         errorHandler(wynhamError);
     } catch {
-        // A broken error handler must never break a game.
+        /* A broken error handler must never break a game. */
     }
 }
 
@@ -234,7 +235,7 @@ export function safeFollowUp(interaction: RepliableInteraction, options: Paramet
 }
 
 /** `interaction.reply()` guarded by {@link safeDiscordCall}. */
-export function safeReply(interaction: RepliableInteraction, options: Parameters<RepliableInteraction["reply"]>[0], context: GameCallContext = {}) {
+export function safeReply(interaction: RepliableInteraction | MessageComponentInteraction, options: Parameters<RepliableInteraction["reply"]>[0], context: GameCallContext = {}) {
     return safeDiscordCall(() => interaction.reply(options), { action: DiscordAction.Reply, game: context.game });
 }
 
@@ -242,10 +243,10 @@ export function safeReply(interaction: RepliableInteraction, options: Parameters
  * Fire-and-forget ephemeral reply: never throws and never rejects.
  *
  * Collector filters are synchronous, so a rejected reply there would become an
- * unhandled rejection and take the bot down — a "not your game" notice is never
+ * unhandled rejection and take the bot down, and a "not your game" notice is never
  * worth that.
  */
-export function safeNotify(interaction: RepliableInteraction, options: Parameters<RepliableInteraction["reply"]>[0], context: GameCallContext = {}): void {
+export function safeNotify(interaction: RepliableInteraction | MessageComponentInteraction, options: Parameters<RepliableInteraction["reply"]>[0], context: GameCallContext = {}): void {
     void safeReply(interaction, options, context).catch(() => null);
 }
 

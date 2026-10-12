@@ -1,27 +1,12 @@
-import type { ButtonStyle, Locale, User } from "discord.js";
+import type { ButtonStyle, Locale, RepliableInteraction, User } from "discord.js";
 import type { WynhamGamesError } from "@/structures/Errors";
-import type { WynHamLocales } from "@/locales";
+import type enUS from "@/locales/en/en-US";
+import type fr from "@/locales/fr/fr";
+import type es from "@/locales/es/es";
+import type it from "@/locales/it/it";
 export * from "@/locales";
 
-// ─── Manager & games ──────────────────────────────────────────────────────────
-
-export interface GameManagerOptions {
-    /** Enable antispam — prevents the same user from starting two games within 15 minutes. Default: `true`. time in ms default: 5_000 */
-    antiSpam?: {
-        enable?: boolean;
-        time?: number;
-    };
-    /**
-     * Default Discord locale for all games created by this manager.
-     * Individual game options can override this. Accepts `Locale.French`, `interaction.guildLocale`, etc.
-     * Default: `Locale.EnglishUS`.
-     */
-    locale?: Locale;
-}
-
-export interface IGame {
-    launch(): Promise<void>;
-}
+/* ─── Enums ──────────────────────────────────────────────────────────────────── */
 
 export enum GameNameType {
     Connect4 = "Connect4",
@@ -38,12 +23,6 @@ export enum BotDifficulty {
     Impossible = "impossible",
 }
 
-export enum InviteResult {
-    Accepted = "accepted",
-    Declined = "declined",
-    Timeout = "timeout",
-}
-
 export enum Choice {
     Rock = "rock",
     Paper = "paper",
@@ -55,7 +34,47 @@ export enum InputType {
     Buttons = "buttons",
 }
 
-// ─── Game options ─────────────────────────────────────────────────────────────
+/* ─── Manager ────────────────────────────────────────────────────────────────── */
+
+/** Accent colors of the game boards and menus. */
+export interface GameColors {
+    /** While the game runs. Default: `0x5865f2` */
+    play: number;
+    /** When a player wins. Default: `0xffd700` */
+    win: number;
+    /** On a draw, a loss or a timeout. Default: `0x808080` */
+    end: number;
+}
+
+export interface GameManagerOptions {
+    /** Stops the same players from starting games back to back. `time` is the cooldown in ms. Default: enabled, `5_000`. */
+    antiSpam?: {
+        enable?: boolean;
+        time?: number;
+    };
+    /**
+     * Default Discord locale for all games created by this manager.
+     * Individual game options can override this. Accepts `Locale.French`, `interaction.guildLocale`, etc.
+     * Default: `Locale.EnglishUS`.
+     */
+    locale?: Locale;
+    /** Default colors for every game and menu of this manager. A game's own `theme.colors` still wins. */
+    colors?: Partial<GameColors>;
+}
+
+/** Minimal structural interface for what game classes need from the manager. */
+export interface GameManagerType {
+    readonly cooldowns: {
+        add(key: string, time: number): void;
+        delete(key: string): void;
+        replace(key: string, time: number): void;
+        reset(key: string, time: number): void;
+        see(key: string): number;
+    };
+    readonly colors: GameColors;
+}
+
+/* ─── Game options ───────────────────────────────────────────────────────────── */
 
 export interface Connect4Options {
     /** Array of the 2 players. */
@@ -64,18 +83,15 @@ export interface Connect4Options {
     turnTimeout?: number;
     /** Discord locale for all in-game strings. Accepts `interaction.locale` or `Locale.French` etc. Default: `Locale.EnglishUS`. */
     locale?: Locale;
-    /** Theme settings. */
     theme?: {
-        /** Colors for the game board. */
         colors?: {
-            /** Color during the game. Default: `0x5865f2` */
+            /** Color during the game. Default: the manager's `colors.play` */
             play?: number;
-            /** Color when a player wins. Default: `0xffd700` */
+            /** Color when a player wins. Default: the manager's `colors.win` */
             win?: number;
-            /** Color on draw or timeout. Default: `0x808080` */
+            /** Color on draw or timeout. Default: the manager's `colors.end` */
             draw?: number;
         };
-        /** Emojis for the game board. */
         emojis?: {
             /** Player 1 pieces. Default: `🔴` */
             player1?: string;
@@ -91,7 +107,6 @@ export interface Connect4Options {
         /** Type of button style to use for the input buttons. Default: `ButtonStyle.Primary` */
         buttonStyle?: ButtonStyle.Danger | ButtonStyle.Primary | ButtonStyle.Secondary | ButtonStyle.Success;
     };
-    /** Language settings. */
     lang?: {
         /** Title displayed on the game board. Default: `"Connect Four"` */
         title?: string;
@@ -107,14 +122,13 @@ export interface RPSOptions {
     turnTimeout?: number;
     /** Discord locale for all in-game strings. Accepts `interaction.locale` or `Locale.French` etc. Default: `Locale.EnglishUS`. */
     locale?: Locale;
-    /** Theme settings. */
     theme?: {
         colors?: {
-            /** Color during the game. Default: `0x5865f2` */
+            /** Color during the game. Default: the manager's `colors.play` */
             play?: number;
-            /** Color when a player wins. Default: `0xffd700` */
+            /** Color when a player wins. Default: the manager's `colors.win` */
             win?: number;
-            /** Color on tie or timeout. Default: `0x808080` */
+            /** Color on tie or timeout. Default: the manager's `colors.end` */
             draw?: number;
         };
         emojis?: {
@@ -140,25 +154,24 @@ export interface TicTacToeOptions {
     /** Max time (in seconds) a player has to take their turn before the game ends. Default: `30` seconds. */
     turnTimeout?: number;
     /**
-     * Bot difficulty — only used if player 2 is a bot.
-     * - `Easy` — always random.
-     * - `Normal` — plays optimally ~50% of the time, otherwise random.
-     * - `Hard` — plays optimally ~80% of the time.
-     * - `Impossible` — always optimal (unbeatable).
+     * Bot difficulty, only used if player 2 is a bot.
+     * - `Easy`: always random.
+     * - `Normal`: plays optimally ~50% of the time, otherwise random.
+     * - `Hard`: plays optimally ~80% of the time.
+     * - `Impossible`: always optimal (unbeatable).
      *
-     * Default: `Hard`.
+     * Leave it out to let the challenger pick it from a menu.
      */
     difficulty?: BotDifficulty;
     /** Discord locale for all in-game strings. Accepts `interaction.locale` or `Locale.French` etc. Default: `Locale.EnglishUS`. */
     locale?: Locale;
-    /** Theme settings. */
     theme?: {
         colors?: {
-            /** Color during the game. Default: `0x5865f2` */
+            /** Color during the game. Default: the manager's `colors.play` */
             play?: number;
-            /** Color when a player wins. Default: `0xffd700` */
+            /** Color when a player wins. Default: the manager's `colors.win` */
             win?: number;
-            /** Color on draw or timeout. Default: `0x808080` */
+            /** Color on draw or timeout. Default: the manager's `colors.end` */
             draw?: number;
         };
         emojis?: {
@@ -187,14 +200,13 @@ export interface HangmanOptions {
     lifeCount?: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
     /** Discord locale for all in-game strings and the word list. Overrides the GameManager locale. Default: `Locale.EnglishUS`. */
     locale?: Locale;
-    /** Theme settings. */
     theme?: {
         colors?: {
-            /** Color during the game. Default: `0x5865f2` */
+            /** Color during the game. Default: the manager's `colors.play` */
             play?: number;
-            /** Color on win. Default: `0xffd700` */
+            /** Color on win. Default: the manager's `colors.win` */
             win?: number;
-            /** Color on loss or timeout. Default: `0x808080` */
+            /** Color on loss or timeout. Default: the manager's `colors.end` */
             lose?: number;
         };
     };
@@ -217,14 +229,13 @@ export interface SnakeOptions {
     boardHeight?: number;
     /** Discord locale for all in-game strings. Accepts `interaction.locale` or `Locale.French` etc. Default: `Locale.EnglishUS`. */
     locale?: Locale;
-    /** Theme settings. */
     theme?: {
         colors?: {
-            /** Color during the game. Default: `0x5865f2` */
+            /** Color during the game. Default: the manager's `colors.play` */
             play?: number;
-            /** Color when the board is fully filled (win). Default: `0xffd700` */
+            /** Color when the board is fully filled (win). Default: the manager's `colors.win` */
             win?: number;
-            /** Color on game over or timeout. Default: `0x808080` */
+            /** Color on game over or timeout. Default: the manager's `colors.end` */
             lose?: number;
         };
         emojis?: {
@@ -244,36 +255,55 @@ export interface SnakeOptions {
     };
 }
 
-export type GameOptionsType = Connect4Options | RPSOptions | TicTacToeOptions | HangmanOptions | SnakeOptions;
-
-/** Minimal structural interface for what game classes need from the manager. */
-export interface GameManagerType {
-    readonly cooldowns: {
-        add(key: string, time: number): void;
-        delete(key: string): void;
-        replace(key: string, time: number): void;
-        reset(key: string, time: number): void;
-        see(key: string): number;
-    };
-    readonly options: GameManagerOptions;
+/** The options each game takes, keyed by its name. */
+export interface GameOptionsMap {
+    [GameNameType.Connect4]: Connect4Options;
+    [GameNameType.RPS]: RPSOptions;
+    [GameNameType.TicTacToe]: TicTacToeOptions;
+    [GameNameType.Hangman]: HangmanOptions;
+    [GameNameType.Snake]: SnakeOptions;
 }
 
-/** Union of all built-in locale types — hovering in your IDE shows the actual translated strings. */
-export type GameLocale = WynHamLocales;
+/** The options of any game. */
+export type GameOptionsType = GameOptionsMap[GameNameType];
 
-// ─── Errors ───────────────────────────────────────────────────────────────────
+/** Starts one game once the interaction is deferred and the locale resolved. */
+export type GameLauncher<G extends GameNameType> = (interaction: RepliableInteraction, options: GameOptionsMap[G], gameLocale: GameLocale) => Promise<void>;
+
+/** A move direction in Snake. */
+export type Direction = "up" | "down" | "left" | "right";
+
+/*
+ * ─── Locales ──────────────────────────────────────────────────────────────────
+ * Derived from the locale files themselves, so they can never drift from the real strings.
+ */
+
+/** Union of all built-in locales: hovering in your IDE shows the actual translated strings. */
+export type GameLocale = typeof enUS | typeof fr | typeof es | typeof it;
+
+export type InviteLocale = GameLocale["invite"];
+export type DifficultyLocale = GameLocale["difficulty"];
+export type TicTacToeLocale = GameLocale["tictactoe"];
+export type Connect4Locale = GameLocale["connect4"];
+export type RPSLocale = GameLocale["rps"];
+export type HangmanLocale = GameLocale["hangman"];
+export type SnakeLocale = GameLocale["snake"];
+export type TimerLocale = GameLocale["timer"];
+
+/* ─── Errors ─────────────────────────────────────────────────────────────────── */
 
 /** Every error the library can throw, identified by a stable string code. */
 export enum WynhamErrorCode {
-    // --- Configuration / validation, thrown before anything is sent to Discord ---
+    /* --- Configuration / validation, thrown before anything is sent to Discord --- */
     ClientMissing = "ClientMissing",
     LocaleNotSupported = "LocaleNotSupported",
     InvalidAntiSpamTime = "InvalidAntiSpamTime",
     InvalidTurnTimeout = "InvalidTurnTimeout",
     InvalidLifeCount = "InvalidLifeCount",
+    InvalidColor = "InvalidColor",
     InteractionNotRepliable = "InteractionNotRepliable",
 
-    // --- Discord REST failures, mapped from `DiscordAPIError` ---
+    /* --- Discord REST failures, mapped from `DiscordAPIError` --- */
     UnknownChannel = "UnknownChannel",
     UnknownMessage = "UnknownMessage",
     UnknownWebhook = "UnknownWebhook",

@@ -1,5 +1,6 @@
-import { safeEdit, safeFollowUp, safeNotify, safeDeferUpdate, reportError } from "@/structures/Errors";
-import { GameNameType, InputType, type Connect4Options, type IGame, type GameManagerType, type Connect4Locale, type GameLocale } from "@/structures/Types";
+import { safeDeferUpdate } from "@/structures/Errors";
+import { BaseGame } from "@/structures/BaseGame";
+import { GameNameType, InputType, type Connect4Options, type GameManagerType, type Connect4Locale, type GameLocale } from "@/structures/Types";
 
 import {
     ActionRowBuilder,
@@ -13,10 +14,8 @@ import {
     StringSelectMenuInteraction,
     User,
     ButtonInteraction,
-    MessageFlags,
-    Colors,
     RepliableInteraction,
-    InteractionCollector,
+    userMention,
 } from "discord.js";
 
 const DIRECTIONS = [
@@ -29,34 +28,27 @@ const DIRECTIONS = [
 const ROWS = 6;
 const COLS = 7;
 
-export default class Connect4 implements IGame {
-    public readonly gameName = GameNameType.Connect4;
-    private readonly manager: GameManagerType;
-    private interaction: RepliableInteraction;
+export default class Connect4 extends BaseGame {
     private readonly players: [User, User];
     private readonly colors: { play: number; win: number; draw: number };
     private readonly emojis: { p1: string; p2: string; empty: string; win: string };
     private readonly title: string;
     private readonly loc: Connect4Locale;
     private readonly inputType: InputType;
-    // 0 — empty, 1 — Player 1, 2 — Player 2.
+    /* 0: empty, 1: Player 1, 2: Player 2. */
     private readonly board = new Int8Array(ROWS * COLS);
-    // Lowest empty row index per column (-1 once the column is full).
+    /* Lowest empty row index per column (-1 once the column is full). */
     private readonly heights = new Int8Array(COLS).fill(ROWS - 1);
     private readonly winMask = new Uint8Array(ROWS * COLS);
     private readonly turnTimeout: number;
     private currentPlayer: 0 | 1;
     private turnTimer: ReturnType<typeof setTimeout> | null = null;
     private consecutiveMisses = 0;
-    private collector: InteractionCollector<any> | null = null;
     private readonly buttonStyle: ButtonStyle;
-    private readonly cooldownKey: string;
 
     constructor(manager: GameManagerType, interaction: RepliableInteraction, options: Connect4Options, gameLocale: GameLocale) {
-        this.manager = manager;
-        this.interaction = interaction;
+        super(GameNameType.Connect4, manager, interaction, `${options.players[0].id}-${options.players[1].id}-${GameNameType.Connect4}`, gameLocale);
         this.players = options.players;
-        this.cooldownKey = `${this.players[0].id}-${this.players[1].id}-${this.gameName}`;
         this.currentPlayer = Math.random() < 0.5 ? 0 : 1;
         this.turnTimeout = (options.turnTimeout ?? 30) * 1000;
 
@@ -67,9 +59,9 @@ export default class Connect4 implements IGame {
         this.inputType = theme.inputType ?? InputType.Buttons;
         this.buttonStyle = theme.buttonStyle ?? ButtonStyle.Primary;
         this.colors = {
-            play: theme.colors?.play ?? 0x5865f2,
-            win: theme.colors?.win ?? 0xffd700,
-            draw: theme.colors?.draw ?? 0x808080,
+            play: theme.colors?.play ?? manager.colors.play,
+            win: theme.colors?.win ?? manager.colors.win,
+            draw: theme.colors?.draw ?? manager.colors.end,
         };
         this.emojis = {
             p1: theme.emojis?.player1 ?? "🔴",
@@ -102,8 +94,7 @@ export default class Connect4 implements IGame {
     private drop(col: number): number {
         const row = this.heights[col]!;
         if (row < 0) return -1;
-        const piece = (this.currentPlayer + 1) as 1 | 2;
-        this.board[row * COLS + col] = piece;
+        this.board[row * COLS + col] = this.currentPlayer + 1;
         this.heights[col] = row - 1;
         return row;
     }
@@ -158,10 +149,8 @@ export default class Connect4 implements IGame {
 
     private createSelectMenu(disabled = false): ActionRowBuilder<StringSelectMenuBuilder>[] {
         const options: StringSelectMenuOptionBuilder[] = [];
-        if (disabled) {
-            for (let c = 0; c < COLS; c++) options.push(new StringSelectMenuOptionBuilder().setLabel(this.loc.column(c + 1)).setValue(`${c}`));
-        } else {
-            for (let c = 0; c < COLS; c++) if (this.heights[c]! >= 0) options.push(new StringSelectMenuOptionBuilder().setLabel(this.loc.column(c + 1)).setValue(`${c}`));
+        for (let c = 0; c < COLS; c++) {
+            if (disabled || this.heights[c]! >= 0) options.push(new StringSelectMenuOptionBuilder().setLabel(this.loc.column(c + 1)).setValue(`${c}`));
         }
         const menu = new StringSelectMenuBuilder().setCustomId("c4_select").setPlaceholder(this.loc.choosePlaceholder).addOptions(options).setDisabled(disabled);
         return [new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(menu)];
@@ -180,8 +169,15 @@ export default class Connect4 implements IGame {
         return this.inputType === InputType.SelectMenu ? base.addActionRowComponents(...this.createSelectMenu(disabled)) : base.addActionRowComponents(...this.createButtons(disabled));
     }
 
+    /** Discord timestamp of the current turn's deadline. */
+    private deadline(): string {
+        return String(Math.floor((Date.now() + this.turnTimeout) / 1000));
+    }
+
     private startTurnTimer(): void {
         if (this.turnTimer) clearTimeout(this.turnTimer);
+        /* The game may have ended while the last edit was in flight. */
+        if (this.ended) return;
         this.turnTimer = setTimeout(() => void this.handleTurnTimeout().catch(error => this.report(error)), this.turnTimeout);
     }
 
@@ -189,22 +185,12 @@ export default class Connect4 implements IGame {
         this.consecutiveMisses++;
 
         if (this.consecutiveMisses >= 2) {
-            this.cleanup();
-            await this.edit({
-                components: [this.buildContainer(this.loc.cancelledBothMissed, this.colors.draw, true)],
-                flags: MessageFlags.IsComponentsV2,
-            });
-            return;
+            return void (await this.finish(this.buildContainer(this.loc.cancelledBothMissed, this.colors.draw, true)));
         }
 
         this.currentPlayer = this.currentPlayer === 0 ? 1 : 0;
         const next = this.players[this.currentPlayer]!;
-        const timestamp = String(Math.floor((Date.now() + this.turnTimeout) / 1000));
-
-        await this.edit({
-            components: [this.buildContainer(this.loc.turnTimeout(this.cellEmoji(this.currentPlayer + 1), next.username, timestamp), this.colors.play)],
-            flags: MessageFlags.IsComponentsV2,
-        });
+        await this.render(this.buildContainer(this.loc.turnTimeout(this.cellEmoji(this.currentPlayer + 1), userMention(next.id), this.deadline()), this.colors.play));
 
         this.startTurnTimer();
     }
@@ -213,131 +199,57 @@ export default class Connect4 implements IGame {
         this.manager.cooldowns.replace(this.cooldownKey, 300_000);
 
         const firstPlayer = this.players[this.currentPlayer]!;
-        const firstTimestamp = String(Math.floor((Date.now() + this.turnTimeout) / 1000));
-        const firstStatus = this.loc.firstTurn(this.cellEmoji(this.currentPlayer + 1), firstPlayer.username, firstTimestamp);
+        const firstStatus = this.loc.firstTurn(this.cellEmoji(this.currentPlayer + 1), userMention(firstPlayer.id), this.deadline());
 
-        const message = await this.edit({
-            components: [this.buildContainer(firstStatus, this.colors.play)],
-            flags: MessageFlags.IsComponentsV2,
-        });
-
+        const message = await this.render(this.buildContainer(firstStatus, this.colors.play));
         if (!message) return void this.cleanup();
 
-        this.collector = message.createMessageComponentCollector({
-            componentType: this.inputType === InputType.SelectMenu ? ComponentType.StringSelect : ComponentType.Button,
-            time: 300_000,
-            filter: i => {
-                if (this.players.some(p => p.id === i.user.id)) return true;
-                safeNotify(i, {
-                    embeds: [{ description: this.loc.notYourGame, color: Colors.Red }],
-                    flags: MessageFlags.Ephemeral,
-                });
-                return false;
-            },
-        });
-
-        this.collector.on("collect", async interactionButton => {
-            const col = this.inputType === InputType.SelectMenu ? Number(interactionButton.values[0]) : Number(interactionButton.customId.split("_")[1]);
-            await this.playMove(col, interactionButton).catch(error => this.report(error));
-        });
-
-        this.collector.on("end", async (_, reason) => {
-            if (reason === "time" || reason === "idle") {
-                try {
-                    await this.edit({
-                        components: [this.buildContainer(this.loc.timeout, this.colors.draw, true)],
-                        flags: MessageFlags.IsComponentsV2,
-                    });
-                } catch (error) {
-                    this.report(error);
-                } finally {
-                    this.cleanup();
-                }
-            }
-        });
+        this.bindCollector(
+            message.createMessageComponentCollector({
+                componentType: this.inputType === InputType.SelectMenu ? ComponentType.StringSelect : ComponentType.Button,
+                time: 300_000,
+                filter: this.onlyUsers(this.players, this.loc.notYourGame),
+            }),
+            (i: ButtonInteraction | StringSelectMenuInteraction) => this.playMove(i.isStringSelectMenu() ? Number(i.values[0]) : Number(i.customId.split("_")[1]), i),
+            () => this.buildContainer(this.loc.timeout, this.colors.draw, true)
+        );
 
         this.startTurnTimer();
     }
 
     private async playMove(col: number, component: ButtonInteraction | StringSelectMenuInteraction): Promise<void> {
-        // A dead interaction token cannot be acknowledged: skip this move.
         if (!(await safeDeferUpdate(component, { game: this.gameName }))) return;
         this.interaction = component;
 
         const player = this.players[this.currentPlayer]!;
-        if (component.user.id !== player.id) {
-            return void (await this.followUp(component, {
-                embeds: [{ description: this.loc.notYourTurn, color: Colors.Red }],
-                flags: MessageFlags.Ephemeral,
-            }));
-        }
+        if (component.user.id !== player.id) return void (await this.warn(component, this.loc.notYourTurn));
 
         const row = this.drop(col);
-        if (row === -1) {
-            return void (await this.followUp(component, {
-                embeds: [{ description: this.loc.columnFull, color: Colors.Red }],
-                flags: MessageFlags.Ephemeral,
-            }));
-        }
-        if (this.consecutiveMisses) this.consecutiveMisses = 0;
+        if (row === -1) return void (await this.warn(component, this.loc.columnFull));
+        this.consecutiveMisses = 0;
 
         if (this.checkWin(row, col)) {
-            this.cleanup();
-            return void (await this.edit({
-                components: [this.buildContainer(this.loc.win(this.cellEmoji(this.currentPlayer + 1), player.username), this.colors.win, true)],
-                flags: MessageFlags.IsComponentsV2,
-            }));
+            return void (await this.finish(this.buildContainer(this.loc.win(this.cellEmoji(this.currentPlayer + 1), player.username), this.colors.win, true)));
         }
 
-        if (this.isDraw()) {
-            this.cleanup();
-            return void (await this.edit({
-                components: [this.buildContainer(this.loc.draw, this.colors.draw, true)],
-                flags: MessageFlags.IsComponentsV2,
-            }));
-        }
+        if (this.isDraw()) return void (await this.finish(this.buildContainer(this.loc.draw, this.colors.draw, true)));
 
         this.currentPlayer = this.currentPlayer === 0 ? 1 : 0;
         const next = this.players[this.currentPlayer]!;
-        const timestamp = String(Math.floor((Date.now() + this.turnTimeout) / 1000));
 
         this.manager.cooldowns.reset(this.cooldownKey, 300_000);
         this.collector?.resetTimer();
 
-        await this.edit({
-            components: [this.buildContainer(this.loc.turn(this.cellEmoji(this.currentPlayer + 1), next.username, timestamp), this.colors.play)],
-            flags: MessageFlags.IsComponentsV2,
-        });
+        await this.render(this.buildContainer(this.loc.turn(this.cellEmoji(this.currentPlayer + 1), userMention(next.id), this.deadline()), this.colors.play));
 
         this.startTurnTimer();
     }
 
-    /** `editReply` on the game message, guarded by the library error handler. Resolves to `null` when the message is gone. */
-    private edit(options: Parameters<typeof safeEdit>[1]) {
-        return safeEdit(this.interaction, options, { game: this.gameName });
-    }
-
-    /** `followUp` guarded by the library error handler. */
-    private followUp(interaction: Parameters<typeof safeFollowUp>[0], options: Parameters<typeof safeFollowUp>[1]) {
-        return safeFollowUp(interaction, options, { game: this.gameName });
-    }
-
-    /** Reports an error raised from a collector or a turn timer — nothing can `await` those. */
-    private report(error: unknown): void {
-        reportError(error, { game: this.gameName });
-    }
-
-    private cleanup(): void {
+    protected override cleanup(): void {
         if (this.turnTimer) {
             clearTimeout(this.turnTimer);
             this.turnTimer = null;
         }
-
-        if (this.collector) {
-            this.collector.stop("cleanup");
-            this.collector = null;
-        }
-
-        this.manager.cooldowns.delete(this.cooldownKey);
+        super.cleanup();
     }
 }

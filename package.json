@@ -18,19 +18,19 @@
         "build": "tsc && tsc-alias"
     },
     "engines": {
-        "node": ">=18"
+        "node": ">=22"
     },
     "devDependencies": {
         "discord.js": "^14.27.0",
         "eslint-config-prettier": "^10.1.8",
-        "tsc-alias": "^1.9.1",
+        "tsc-alias": "^1.9.7",
         "typescript": "^7.0.2"
     },
     "peerDependencies": {
         "discord.js": "^14.23.0"
     },
     "dependencies": {
-        "lru-cache": "^11.5.2"
+        "lru-cache": "^11.5.3"
     },
     "keywords": [
         "HamBot",

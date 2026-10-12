@@ -1,9 +1,8 @@
-import { BotDifficulty, GameNameType, InviteResult, WynhamErrorCode, type DifficultyLocale, type GameLocale, type GameOptionsType, type InviteLocale } from "@/structures/Types";
+import { BotDifficulty, GameNameType, WynhamErrorCode, type DifficultyLocale, type GameLocale, type GameOptionsType, type InviteLocale } from "@/structures/Types";
 import { locales } from "@/locales";
 
 import {
     User,
-    Message,
     MessageFlags,
     ComponentType,
     ContainerBuilder,
@@ -21,89 +20,75 @@ import { LRUCache } from "lru-cache";
 import type { GameManager } from "@/structures/GameManager";
 import { safeDeferUpdate, safeEdit, safeFollowUp, safeMessageEdit, safeNotify, safeUpdate, WynhamGamesError } from "@/structures/Errors";
 
-/** Invite menu that waits for the challenged player's answer before starting the game. */
+const MENU_TIMEOUT = 45_000;
+
+/** Invite sent to the challenged player before a two-player game. `interaction` must already be deferred. */
 export class MenuWaitPlayer {
     private readonly manager: GameManager;
     private readonly interaction: RepliableInteraction;
-    private readonly gameName: GameNameType;
     private readonly players: [User, User];
-    private readonly data: { title: string };
+    private readonly title: string;
     private readonly locale: InviteLocale;
+    private readonly cooldownKey: string;
 
-    // `interaction` must already be deferred. `players` is [challenger, challenged].
-    constructor(manager: GameManager, interaction: RepliableInteraction, gameName: GameNameType, players: [User, User], data: { title: string }, locale?: Locale) {
+    constructor(manager: GameManager, interaction: RepliableInteraction, gameName: GameNameType, players: [User, User], title: string, locale: InviteLocale) {
         this.manager = manager;
         this.interaction = interaction;
-        this.gameName = gameName;
         this.players = players;
-        this.data = data;
-        this.locale = getLang(locale).invite;
+        this.title = title;
+        this.locale = locale;
+        this.cooldownKey = `${players[0].id}-${players[1].id}-${gameName}`;
     }
 
-    /** Sends the invite, waits for a response and resolves to whether it was accepted. */
-    async verify(): Promise<boolean> {
-        const { result, interaction } = await this.waitForAnswer();
-        return result === InviteResult.Accepted && !!interaction;
-    }
-
-    /** Sends the invite and returns the result without launching the game. Prefer `verify()`. */
-    async waitForAnswer(): Promise<{ result: InviteResult; interaction: RepliableInteraction }> {
+    /** Sends the invite and resolves to whether the challenged player accepted it. */
+    async ask(): Promise<boolean> {
         const [challenger, challenged] = this.players;
 
         const response = await safeFollowUp(this.interaction, {
-            components: [this.buildInviteContainer(challenger, challenged, this.locale.question(`<@${challenged.id}>`), Colors.Green)],
+            components: [this.buildContainer(this.locale.question(`<@${challenged.id}>`), Colors.Green)],
             flags: MessageFlags.IsComponentsV2,
-            fetchReply: true,
         });
+        /* The channel or the interaction token is gone: nothing to wait for. */
+        if (!response) return false;
 
-        // The channel or the interaction token is gone — nothing to wait for.
-        if (!response) return { result: InviteResult.Timeout, interaction: this.interaction };
-
-        this.manager.cooldowns.add(`${challenger.id}-${challenged.id}-${this.gameName}`, 45_000);
+        this.manager.cooldowns.add(this.cooldownKey, MENU_TIMEOUT);
 
         const btn = await response
             .awaitMessageComponent({
                 componentType: ComponentType.Button,
-                time: 45_000,
+                time: MENU_TIMEOUT,
                 filter: b => {
-                    if (b.user.id !== this.players[1].id) {
-                        safeNotify(b, {
-                            embeds: [{ description: this.locale.notYourChallenge, color: Colors.Red }],
-                            flags: MessageFlags.Ephemeral,
-                        });
-                        return false;
-                    }
-                    return true;
+                    if (b.user.id === challenged.id) return true;
+                    safeNotify(b, {
+                        embeds: [{ description: this.locale.notYourChallenge, color: Colors.Red }],
+                        flags: MessageFlags.Ephemeral,
+                    });
+                    return false;
                 },
             })
             .catch(() => null);
 
         if (!btn) {
-            await safeEdit(this.interaction, {
-                components: [this.buildInviteContainer(challenger, challenged, `${this.locale.timeout(challenged.username)}`, Colors.Red, true)],
-            });
-
-            this.manager.cooldowns.delete(`${challenger.id}-${challenged.id}-${this.gameName}`);
-            return { result: InviteResult.Timeout, interaction: this.interaction };
+            await safeEdit(this.interaction, { components: [this.buildContainer(this.locale.timeout(challenged.username), Colors.Red, true)] });
+            this.manager.cooldowns.delete(this.cooldownKey);
+            return false;
         }
 
         if (btn.customId === "invite_decline") {
-            await safeUpdate(btn, {
-                components: [this.buildInviteContainer(challenger, challenged, this.locale.declined(challenged.username), Colors.Red, true)],
-            });
-
-            this.manager.cooldowns.delete(`${challenger.id}-${challenged.id}-${this.gameName}`);
-            return { result: InviteResult.Declined, interaction: this.interaction };
+            await safeUpdate(btn, { components: [this.buildContainer(this.locale.declined(challenged.username), Colors.Red, true)] });
+            this.manager.cooldowns.delete(this.cooldownKey);
+            return false;
         }
 
         await safeDeferUpdate(btn);
-        return { result: InviteResult.Accepted, interaction: this.interaction };
+        return true;
     }
 
-    private buildInviteContainer(challenger: User, challenged: User, status: string, color: number, disabled = false): ContainerBuilder {
+    private buildContainer(status: string, color: number, disabled = false): ContainerBuilder {
+        const [challenger, challenged] = this.players;
         return new ContainerBuilder()
             .setAccentColor(color)
-            .addTextDisplayComponents(new TextDisplayBuilder().setContent(`## ⚔️ ${this.data.title}`))
+            .addTextDisplayComponents(new TextDisplayBuilder().setContent(`## ⚔️ ${this.title}`))
             .addTextDisplayComponents(new TextDisplayBuilder().setContent(`🔴 **${challenger.username}** challenges 🟡 **${challenged.username}**!\n\n${status}`))
             .addSeparatorComponents(new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small))
             .addActionRowComponents(
@@ -115,89 +100,68 @@ export class MenuWaitPlayer {
     }
 }
 
-const COLOR_DEFAULT = 0x5865f2;
-const COLOR_TIMEOUT = 0x808080;
-
-const BUTTONS = [
+const DIFFICULTY_BUTTONS = [
     { id: "diff_easy", emoji: "😴", style: ButtonStyle.Success, value: BotDifficulty.Easy, key: "easy" },
     { id: "diff_normal", emoji: "😐", style: ButtonStyle.Primary, value: BotDifficulty.Normal, key: "normal" },
     { id: "diff_hard", emoji: "😤", style: ButtonStyle.Secondary, value: BotDifficulty.Hard, key: "hard" },
-    {
-        id: "diff_impossible",
-        emoji: "💀",
-        style: ButtonStyle.Danger,
-        value: BotDifficulty.Impossible,
-        key: "impossible",
-    },
+    { id: "diff_impossible", emoji: "💀", style: ButtonStyle.Danger, value: BotDifficulty.Impossible, key: "impossible" },
 ] as const;
 
-/** Difficulty selection menu, shown only when playing against a bot. */
+/** Difficulty menu shown when playing against a bot. `interaction` must already be deferred. */
 export class MenuSelectDifficulty {
     private readonly manager: GameManager;
     private readonly interaction: RepliableInteraction;
-    private readonly gameName: GameNameType;
-    private readonly players: [User, User];
+    private readonly challenger: User;
     private readonly locale: DifficultyLocale;
+    private readonly cooldownKey: string;
 
-    // `interaction` must already be deferred.
-    constructor(manager: GameManager, interaction: RepliableInteraction, gameName: GameNameType, players: [User, User], locale?: Locale) {
+    constructor(manager: GameManager, interaction: RepliableInteraction, gameName: GameNameType, players: [User, User], locale: DifficultyLocale) {
         this.manager = manager;
         this.interaction = interaction;
-        this.gameName = gameName;
-        this.players = players;
-        this.locale = getLang(locale).difficulty;
+        this.challenger = players[0];
+        this.locale = locale;
+        this.cooldownKey = `${players[0].id}-${players[1].id}-${gameName}`;
     }
 
-    /** Shows the menu and waits for the challenger's choice. Returns null on timeout. */
-    async waitForAnswer(): Promise<{ difficulty: BotDifficulty; message: Message } | null> {
-        const [challenger, challenged] = this.players;
-
+    /** Shows the menu and resolves to the challenger's choice, or `null` on timeout. */
+    async ask(): Promise<BotDifficulty | null> {
         const response = await safeFollowUp(this.interaction, {
             components: [this.buildContainer()],
             flags: MessageFlags.IsComponentsV2,
-            fetchReply: true,
         });
-
         if (!response) return null;
 
-        this.manager.cooldowns.add(`${challenger.id}-${challenged.id}-${this.gameName}`, 45_000);
+        this.manager.cooldowns.add(this.cooldownKey, MENU_TIMEOUT);
 
         const btn = await response
             .awaitMessageComponent({
                 componentType: ComponentType.Button,
-                time: 45_000,
+                time: MENU_TIMEOUT,
                 filter: b => {
-                    if (b.user.id !== challenger.id) {
-                        safeNotify(b, {
-                            embeds: [{ description: this.locale.notYourChoice, color: Colors.Red }],
-                            flags: MessageFlags.Ephemeral,
-                        });
-                        return false;
-                    }
-                    return true;
+                    if (b.user.id === this.challenger.id) return true;
+                    safeNotify(b, {
+                        embeds: [{ description: this.locale.notYourChoice, color: Colors.Red }],
+                        flags: MessageFlags.Ephemeral,
+                    });
+                    return false;
                 },
             })
             .catch(() => null);
 
         if (!btn) {
-            await safeMessageEdit(response, { components: [this.buildContainer(true, this.locale.expired, COLOR_TIMEOUT)] });
-
-            this.manager.cooldowns.delete(`${challenger.id}-${challenged.id}-${this.gameName}`);
+            await safeMessageEdit(response, { components: [this.buildContainer(true, this.locale.expired, this.manager.colors.end)] });
+            this.manager.cooldowns.delete(this.cooldownKey);
             return null;
         }
 
-        const found = BUTTONS.find(b => b.id === btn.customId);
+        const found = DIFFICULTY_BUTTONS.find(b => b.id === btn.customId);
         if (!found) return null;
 
-        const label = this.locale[found.key];
-        await safeUpdate(btn, {
-            components: [this.buildContainer(true, this.locale.starting(label))],
-        });
-
-        return { difficulty: found.value, message: response };
+        await safeUpdate(btn, { components: [this.buildContainer(true, this.locale.starting(this.locale[found.key]))] });
+        return found.value;
     }
 
-    private buildContainer(disabled = false, status = this.locale.selectPrompt, color = COLOR_DEFAULT): ContainerBuilder {
+    private buildContainer(disabled = false, status = this.locale.selectPrompt, color: number = this.manager.colors.play): ContainerBuilder {
         return new ContainerBuilder()
             .setAccentColor(color)
             .addTextDisplayComponents(new TextDisplayBuilder().setContent(this.locale.title))
@@ -205,44 +169,59 @@ export class MenuSelectDifficulty {
             .addSeparatorComponents(new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small))
             .addActionRowComponents(
                 new ActionRowBuilder<ButtonBuilder>().addComponents(
-                    ...BUTTONS.map(b => new ButtonBuilder().setCustomId(b.id).setLabel(this.locale[b.key]).setEmoji(b.emoji).setStyle(b.style).setDisabled(disabled))
+                    ...DIFFICULTY_BUTTONS.map(b => new ButtonBuilder().setCustomId(b.id).setLabel(this.locale[b.key]).setEmoji(b.emoji).setStyle(b.style).setDisabled(disabled))
                 )
             );
     }
 }
 
-/** Validates the options shared by every game. */
+/** Validates the options shared by every game. Runs before the invite, so a bad value never reaches the players. */
 export function gameCheck(options: GameOptionsType) {
-    if (options.turnTimeout && (options.turnTimeout < 15 || options.turnTimeout > 360)) {
+    if (options.turnTimeout !== undefined && (options.turnTimeout < 15 || options.turnTimeout > 360)) {
         throw new WynhamGamesError(WynhamErrorCode.InvalidTurnTimeout, { detail: `(received: ${options.turnTimeout})` });
+    }
+    if ("lifeCount" in options && options.lifeCount !== undefined && !(Number.isInteger(options.lifeCount) && options.lifeCount >= 1 && options.lifeCount <= 9)) {
+        throw new WynhamGamesError(WynhamErrorCode.InvalidLifeCount, { detail: `(received: ${options.lifeCount})`, game: GameNameType.Hangman });
     }
 }
 
-/** Returns the locale for the game, falling back to English (US) when missing or unknown. */
+/** Returns the built-in translations for `locale`, falling back to English (US). */
 export function getLang(locale?: Locale): GameLocale {
-    if (!locale) return locales[Locale.EnglishUS];
-    return locales[locale as keyof typeof locales] ?? locales[Locale.EnglishUS];
+    return locale && isSupportedLocale(locale) ? locales[locale] : locales[Locale.EnglishUS];
 }
 
-const cooldowns = new LRUCache<string, number>({ max: 10_000, ttlAutopurge: true });
+export function isSupportedLocale(locale: string): locale is keyof typeof locales {
+    return Object.hasOwn(locales, locale);
+}
+
+/*
+ * Process-wide cooldown store, shared by every `GameManager` instance: a player busy
+ * in a game on one manager is seen as playing by all of them. Only the TTL matters.
+ */
+const cooldowns = new LRUCache<string, true>({ max: 10_000, ttlAutopurge: true });
+
 export class CooldownsManager {
+    /** Seconds left on `key`, `0` when it is not set. */
     static see(key: string): number {
         return Math.max(0, Math.ceil(cooldowns.getRemainingTTL(key) / 1000));
     }
 
+    /** Sets `key` unless it is already running. */
     static add(key: string, time: number) {
-        if (!cooldowns.has(key)) cooldowns.set(key, Date.now(), { ttl: time });
+        if (!cooldowns.has(key)) cooldowns.set(key, true, { ttl: time });
     }
 
+    /** Restarts `key` only if it is still running. */
     static reset(key: string, time: number) {
-        if (cooldowns.has(key)) cooldowns.set(key, Date.now(), { ttl: time });
+        if (cooldowns.has(key)) cooldowns.set(key, true, { ttl: time });
     }
 
     static delete(key: string) {
         cooldowns.delete(key);
     }
 
+    /** Sets `key`, overwriting any running cooldown. */
     static replace(key: string, time: number) {
-        cooldowns.set(key, Date.now(), { ttl: time });
+        cooldowns.set(key, true, { ttl: time });
     }
 }

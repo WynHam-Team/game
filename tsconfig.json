@@ -1,7 +1,7 @@
 {
     "compilerOptions": {
         "module": "nodenext",
-        "target": "esnext",
+        "target": "es2023",
         "types": [],
         "sourceMap": true,
         "declaration": true,

@@ -1,5 +1,6 @@
-import { safeEdit, safeFollowUp, safeNotify, safeDeferUpdate, reportError } from "@/structures/Errors";
-import { Choice, GameNameType, type RPSOptions, type IGame, type GameLocale, type RPSLocale, type GameManagerType } from "@/structures/Types";
+import { safeDeferUpdate } from "@/structures/Errors";
+import { BaseGame } from "@/structures/BaseGame";
+import { Choice, GameNameType, type RPSOptions, type GameLocale, type RPSLocale, type GameManagerType } from "@/structures/Types";
 
 import {
     ActionRowBuilder,
@@ -12,13 +13,11 @@ import {
     SeparatorSpacingSize,
     ButtonInteraction,
     MessageFlags,
-    Colors,
     RepliableInteraction,
     User,
-    InteractionCollector,
 } from "discord.js";
 
-// Maps each choice to the one it defeats.
+/* Maps each choice to the one it defeats. */
 const BEATS: Record<Choice, Choice> = {
     [Choice.Rock]: Choice.Scissors,
     [Choice.Paper]: Choice.Rock,
@@ -27,19 +26,20 @@ const BEATS: Record<Choice, Choice> = {
 
 const CHOICES: Choice[] = [Choice.Rock, Choice.Paper, Choice.Scissors];
 
-export default class RPS implements IGame {
-    public readonly gameName = GameNameType.RPS;
-    private readonly manager: GameManagerType;
-    private interaction: RepliableInteraction;
+/* Hard cap on the game's length, restarted after every choice like the idle timer. */
+const GAME_TIME = 300_000;
+
+export default class RPS extends BaseGame {
     private readonly players: [User, User];
     private readonly colors: { play: number; win: number; draw: number };
     private readonly emojis: Record<Choice, string>;
     private readonly title: string;
     private readonly loc: RPSLocale;
     private readonly labels: Record<Choice, string>;
-    private readonly cooldownKey: string;
-    private collector: InteractionCollector<ButtonInteraction> | null = null;
-    // Choice of each player, indexed like `players`. `null` until they pick.
+    private readonly turnTimeout: number;
+    /* How long the game stays open without a choice: the first of the two collector timers to fire. */
+    private readonly closeDelay: number;
+    /* Choice of each player, indexed like `players`. `null` until they pick. */
     private choices: [Choice | null, Choice | null] = [null, null];
     /**
      * Serializes button handling one click at a time. Two players clicking within the same
@@ -50,10 +50,10 @@ export default class RPS implements IGame {
     private queue: Promise<void> = Promise.resolve();
 
     constructor(manager: GameManagerType, interaction: RepliableInteraction, options: RPSOptions, gameLocale: GameLocale) {
-        this.manager = manager;
-        this.interaction = interaction;
+        super(GameNameType.RPS, manager, interaction, `${options.players[0].id}-${options.players[1].id}-${GameNameType.RPS}`, gameLocale);
         this.players = options.players;
-        this.cooldownKey = `${this.players[0].id}-${this.players[1].id}-${this.gameName}`;
+        this.turnTimeout = (options.turnTimeout ?? 30) * 1000;
+        this.closeDelay = Math.min(this.turnTimeout, GAME_TIME);
 
         this.loc = gameLocale.rps;
         this.labels = {
@@ -66,9 +66,9 @@ export default class RPS implements IGame {
         const theme = options.theme ?? {};
 
         this.colors = {
-            play: theme.colors?.play ?? 0x5865f2,
-            win: theme.colors?.win ?? 0xffd700,
-            draw: theme.colors?.draw ?? 0x808080,
+            play: theme.colors?.play ?? manager.colors.play,
+            win: theme.colors?.win ?? manager.colors.win,
+            draw: theme.colors?.draw ?? manager.colors.end,
         };
         this.emojis = {
             rock: theme.emojis?.rock ?? "✊",
@@ -81,128 +81,69 @@ export default class RPS implements IGame {
     async launch(): Promise<void> {
         this.manager.cooldowns.replace(this.cooldownKey, 300_000);
 
-        const message = await this.edit({
-            components: [this.buildContainer(this.loc.makeChoice, this.colors.play)],
-            flags: MessageFlags.IsComponentsV2,
-        });
-
+        const message = await this.render(this.buildContainer(this.loc.makeChoice, this.colors.play));
         if (!message) return void this.cleanup();
 
-        this.collector = message.createMessageComponentCollector({
-            componentType: ComponentType.Button,
-            time: 300_000,
-            filter: btn => {
-                if (this.players.some(p => p.id === btn.user.id)) return true;
-                safeNotify(btn, {
-                    embeds: [{ description: this.loc.notYourGame, color: Colors.Red }],
-                    flags: MessageFlags.Ephemeral,
-                });
-                return false;
-            },
-        });
-
-        this.collector.on("collect", (btn: ButtonInteraction) => {
-            this.queue = this.queue.then(() => this.handleButton(btn)).catch(error => this.report(error));
-        });
-        this.collector.on("end", async (_, reason) => {
-            if (reason === "time") return void (await this.handleEnd().catch(error => this.report(error)));
-        });
+        this.bindCollector(
+            message.createMessageComponentCollector({
+                componentType: ComponentType.Button,
+                time: GAME_TIME,
+                idle: this.turnTimeout,
+                filter: this.onlyUsers(this.players, this.loc.notYourGame),
+            }),
+            (btn: ButtonInteraction) => (this.queue = this.queue.then(() => this.handleButton(btn)).catch(error => this.report(error))),
+            () => this.buildTimeoutContainer()
+        );
     }
 
-    private async handleButton(components: ButtonInteraction): Promise<void> {
-        // A dead interaction token cannot be acknowledged: skip this choice.
-        if (!(await safeDeferUpdate(components, { game: this.gameName }))) return;
-        this.interaction = components;
+    private async handleButton(component: ButtonInteraction): Promise<void> {
+        if (!(await safeDeferUpdate(component, { game: this.gameName }))) return;
+        this.interaction = component;
 
-        const idx = this.players.findIndex(p => p.id === components.user.id) as 0 | 1;
+        /* The collector filter only lets the two players through. */
+        const idx = this.players[0].id === component.user.id ? 0 : 1;
+        if (this.choices[idx] !== null) return void (await this.warn(component, this.loc.alreadyChose));
 
-        if (this.choices[idx] !== null) {
-            return void (await this.followUp(components, {
-                embeds: [{ description: this.loc.alreadyChose, color: Colors.Red }],
-                flags: MessageFlags.Ephemeral,
-            }));
-        }
-
-        const choice = components.customId.split("_")[1] as Choice;
+        const choice = CHOICES.find(c => component.customId === `rps_${c}`);
+        if (!choice) return;
         this.choices[idx] = choice;
 
-        await this.followUp(components, {
+        await this.followUp(component, {
             embeds: [{ description: this.loc.chose(this.emojis[choice], this.labels[choice]), color: this.colors.play }],
             flags: MessageFlags.Ephemeral,
         });
 
-        // Bot opponents never click, so pick for them.
+        /* Bot opponents never click, so pick for them. */
         const otherIdx: 0 | 1 = idx === 0 ? 1 : 0;
         if (this.players[otherIdx].bot && this.choices[otherIdx] === null) {
             this.choices[otherIdx] = CHOICES[Math.floor(Math.random() * CHOICES.length)]!;
         }
 
-        if (this.choices[0] !== null && this.choices[1] !== null) return void (await this.resolve());
+        const [c1, c2] = this.choices;
+        if (c1 !== null && c2 !== null) return void (await this.resolve(c1, c2));
 
         this.collector?.resetTimer();
         this.manager.cooldowns.reset(this.cooldownKey, 120_000);
 
-        await this.edit({
-            components: [this.buildContainer(this.loc.waiting(this.players[idx].username), this.colors.play)],
-            flags: MessageFlags.IsComponentsV2,
-        });
+        await this.render(this.buildContainer(this.loc.waiting(this.players[idx].username), this.colors.play));
     }
 
     /** Reveals both choices and closes the game once everyone has picked. */
-    private async resolve(): Promise<void> {
-        const [c1, c2] = this.choices as [Choice, Choice];
+    private async resolve(c1: Choice, c2: Choice): Promise<void> {
         const [p1, p2] = this.players;
 
         const reveal = `**${p1.username}** → **${this.emojis[c1]} ${this.labels[c1]}**\n**${p2.username}** → **${this.emojis[c2]} ${this.labels[c2]}**`;
 
-        let status: string;
-        let color: number;
-
-        if (c1 === c2) {
-            status = this.loc.tie(reveal);
-            color = this.colors.draw;
-        } else {
-            status = this.loc.win(BEATS[c1] === c2 ? p1.username : p2.username, reveal);
-            color = this.colors.win;
-        }
-
-        try {
-            await this.edit({
-                components: [this.buildContainer(status, color, true)],
-                flags: MessageFlags.IsComponentsV2,
-            });
-        } finally {
-            this.cleanup();
-        }
+        if (c1 === c2) return void (await this.finish(this.buildContainer(this.loc.tie(reveal), this.colors.draw, true)));
+        await this.finish(this.buildContainer(this.loc.win(BEATS[c1] === c2 ? p1.username : p2.username, reveal), this.colors.win, true));
     }
 
     /** On timeout, the only player who picked wins by default. */
-    private async handleEnd(): Promise<void> {
+    private buildTimeoutContainer(): ContainerBuilder {
         const [c1, c2] = this.choices;
-        let status: string;
-        let color: number;
-
-        if (c1 && !c2) {
-            status = this.loc.defaultWin(this.players[0].username);
-            color = this.colors.win;
-        } else if (!c1 && c2) {
-            status = this.loc.defaultWin(this.players[1].username);
-            color = this.colors.win;
-        } else {
-            status = this.loc.timeout;
-            color = this.colors.draw;
-        }
-
-        try {
-            await this.edit({
-                components: [this.buildContainer(status, color, true)],
-                flags: MessageFlags.IsComponentsV2,
-            });
-        } catch (error) {
-            this.report(error);
-        } finally {
-            this.cleanup();
-        }
+        if (c1 && !c2) return this.buildContainer(this.loc.defaultWin(this.players[0].username), this.colors.win, true);
+        if (!c1 && c2) return this.buildContainer(this.loc.defaultWin(this.players[1].username), this.colors.win, true);
+        return this.buildContainer(this.loc.timeout, this.colors.draw, true);
     }
 
     private buildContainer(status: string, color: number, disabled = false): ContainerBuilder {
@@ -216,30 +157,7 @@ export default class RPS implements IGame {
             .addTextDisplayComponents(new TextDisplayBuilder().setContent(`## ${this.title}`))
             .addTextDisplayComponents(new TextDisplayBuilder().setContent(`**${p1.username}**  vs  **${p2.username}**`))
             .addSeparatorComponents(new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small))
-            .addTextDisplayComponents(new TextDisplayBuilder().setContent(status))
+            .addTextDisplayComponents(new TextDisplayBuilder().setContent(disabled ? status : `${status}\n${this.closingLine(this.closeDelay)}`))
             .addActionRowComponents(row);
-    }
-
-    /** `editReply` on the game message, guarded by the library error handler. Resolves to `null` when the message is gone. */
-    private edit(options: Parameters<typeof safeEdit>[1]) {
-        return safeEdit(this.interaction, options, { game: this.gameName });
-    }
-
-    /** `followUp` guarded by the library error handler. */
-    private followUp(interaction: Parameters<typeof safeFollowUp>[0], options: Parameters<typeof safeFollowUp>[1]) {
-        return safeFollowUp(interaction, options, { game: this.gameName });
-    }
-
-    /** Reports an error raised from a collector or the choice queue — nothing can `await` those. */
-    private report(error: unknown): void {
-        reportError(error, { game: this.gameName });
-    }
-
-    private cleanup(): void {
-        if (this.collector) {
-            this.collector.stop("cleanup");
-            this.collector = null;
-        }
-        this.manager.cooldowns.delete(this.cooldownKey);
     }
 }

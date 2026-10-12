@@ -1,0 +1,95 @@
+import { safeEdit, safeFollowUp, safeNotify, reportError } from "@/structures/Errors";
+import type { GameLocale, GameManagerType, GameNameType, TimerLocale } from "@/structures/Types";
+import { Colors, ContainerBuilder, InteractionCollector, MessageComponentInteraction, MessageFlags, RepliableInteraction, User } from "discord.js";
+
+/** Shared plumbing for every game: guarded Discord calls, collector wiring and cleanup. */
+export abstract class BaseGame {
+    public readonly gameName: GameNameType;
+    protected readonly manager: GameManagerType;
+    protected interaction: RepliableInteraction;
+    protected readonly cooldownKey: string;
+    protected collector: InteractionCollector<any> | null = null;
+    /** Set once the game is over, so delayed work (timers, pending modals) can bail out. */
+    protected ended = false;
+    private readonly timerLoc: TimerLocale;
+
+    protected constructor(gameName: GameNameType, manager: GameManagerType, interaction: RepliableInteraction, cooldownKey: string, gameLocale: GameLocale) {
+        this.gameName = gameName;
+        this.manager = manager;
+        this.interaction = interaction;
+        this.cooldownKey = cooldownKey;
+        this.timerLoc = gameLocale.timer;
+    }
+
+    /**
+     * "Game ends in…" line for a game that closes after `delay` ms without a move.
+     * Build it right when the collector timers are (re)armed: Discord then counts down by itself, no edit needed.
+     */
+    protected closingLine(delay: number): string {
+        return this.timerLoc.closesIn(String(Math.floor((Date.now() + delay) / 1000)));
+    }
+
+    abstract launch(): Promise<void>;
+
+    /** Collector filter that lets `users` through and warns everybody else with `message`. */
+    protected onlyUsers(users: readonly User[], message: string) {
+        return (i: MessageComponentInteraction): boolean => {
+            if (users.some(u => u.id === i.user.id)) return true;
+            safeNotify(i, {
+                embeds: [{ description: message, color: Colors.Red }],
+                flags: MessageFlags.Ephemeral,
+            });
+            return false;
+        };
+    }
+
+    /** Wires the collector: errors go to the handler, and a `time`/`idle` end closes the game with `onTimeout()`. */
+    protected bindCollector(collector: InteractionCollector<any>, onCollect: (i: any) => Promise<void>, onTimeout: () => ContainerBuilder): void {
+        this.collector = collector;
+        collector.on("collect", i => void onCollect(i).catch(error => this.report(error)));
+        collector.on("end", (_, reason) => {
+            if (reason === "time" || reason === "idle") void this.finish(onTimeout()).catch(error => this.report(error));
+        });
+    }
+
+    /** Shows `container` on the game message. Resolves to `null` when the message is gone. */
+    protected render(container: ContainerBuilder) {
+        return this.edit({ components: [container], flags: MessageFlags.IsComponentsV2 });
+    }
+
+    /** Ends the game and shows its final state. */
+    protected finish(container: ContainerBuilder) {
+        this.cleanup();
+        return this.render(container);
+    }
+
+    /** `editReply` on the game message, guarded by the library error handler. Resolves to `null` when the message is gone. */
+    protected edit(options: Parameters<typeof safeEdit>[1]) {
+        return safeEdit(this.interaction, options, { game: this.gameName });
+    }
+
+    /** `followUp` guarded by the library error handler. */
+    protected followUp(interaction: Parameters<typeof safeFollowUp>[0], options: Parameters<typeof safeFollowUp>[1]) {
+        return safeFollowUp(interaction, options, { game: this.gameName });
+    }
+
+    /** Sends an ephemeral red notice to `interaction`. */
+    protected warn(interaction: RepliableInteraction, description: string) {
+        return this.followUp(interaction, { embeds: [{ description, color: Colors.Red }], flags: MessageFlags.Ephemeral });
+    }
+
+    /** Reports an error raised from a collector or a timer, which nothing can `await`. */
+    protected report(error: unknown): void {
+        reportError(error, { game: this.gameName });
+    }
+
+    protected cleanup(): void {
+        this.ended = true;
+        if (this.collector) {
+            const collector = this.collector;
+            this.collector = null;
+            collector.stop("cleanup");
+        }
+        this.manager.cooldowns.delete(this.cooldownKey);
+    }
+}

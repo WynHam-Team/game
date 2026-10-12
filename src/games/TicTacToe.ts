@@ -1,5 +1,6 @@
-import { safeEdit, safeFollowUp, safeNotify, safeDeferUpdate, reportError } from "@/structures/Errors";
-import { BotDifficulty, GameNameType, type TicTacToeOptions, type IGame, type GameLocale, type TicTacToeLocale, type GameManagerType } from "@/structures/Types";
+import { safeDeferUpdate } from "@/structures/Errors";
+import { BaseGame } from "@/structures/BaseGame";
+import { BotDifficulty, GameNameType, type TicTacToeOptions, type GameLocale, type TicTacToeLocale, type GameManagerType } from "@/structures/Types";
 
 import {
     ActionRowBuilder,
@@ -11,65 +12,66 @@ import {
     SeparatorBuilder,
     SeparatorSpacingSize,
     ButtonInteraction,
-    MessageFlags,
-    Colors,
     RepliableInteraction,
     User,
-    InteractionCollector,
 } from "discord.js";
 
-// Cell indices in the flat 9-cell board:
-// 0 | 1 | 2
-// 3 | 4 | 5
-// 6 | 7 | 8
+/*
+ * Cell indices in the flat 9-cell board:
+ * 0 | 1 | 2
+ * 3 | 4 | 5
+ * 6 | 7 | 8
+ */
 const WIN_LINES = [
     [0, 1, 2],
     [3, 4, 5],
-    [6, 7, 8], // rows
+    [6, 7, 8] /* rows */,
     [0, 3, 6],
     [1, 4, 7],
-    [2, 5, 8], // columns
+    [2, 5, 8] /* columns */,
     [0, 4, 8],
-    [2, 4, 6], // diagonals
+    [2, 4, 6] /* diagonals */,
 ] as const;
 
-// For each cell, the win lines passing through it, so the minimax only checks
-// the lines affected by the last move instead of all 8.
+/*
+ * For each cell, the win lines passing through it, so the minimax only checks
+ * the lines affected by the last move instead of all 8.
+ */
 const LINES_THROUGH: readonly (readonly [number, number, number])[][] = Array.from({ length: 9 }, (_, cell) => WIN_LINES.filter(line => line[0] === cell || line[1] === cell || line[2] === cell));
 
-export default class TicTacToe implements IGame {
-    public readonly gameName = GameNameType.TicTacToe;
-    private readonly manager: GameManagerType;
-    private interaction: RepliableInteraction;
+const BOT_DELAY = 800;
+/* Hard cap on the game's length, restarted after every move like the idle timer. */
+const GAME_TIME = 300_000;
+
+export default class TicTacToe extends BaseGame {
     private readonly players: [User, User];
     private readonly colors: { play: number; win: number; draw: number };
     private readonly emojis: { p1: string; p2: string; empty: string };
     private readonly title: string;
     private readonly loc: TicTacToeLocale;
     private readonly difficulty: BotDifficulty;
-    // 0 — empty, 1 — Player 1, 2 — Player 2.
+    /* 0: empty, 1: Player 1, 2: Player 2. */
     private readonly board = new Int8Array(9);
     private currentPlayer: 0 | 1;
-    // Set once a win is detected, used to highlight the winning cells.
+    /* Set once a win is detected, used to highlight the winning cells. */
     private winLine: readonly [number, number, number] | null = null;
-    private collector: InteractionCollector<ButtonInteraction> | null = null;
     private readonly turnTimeout: number;
-    private readonly cooldownKey: string;
+    /* How long the game stays open without a move: the first of the two collector timers to fire. */
+    private readonly closeDelay: number;
 
     constructor(manager: GameManagerType, interaction: RepliableInteraction, options: TicTacToeOptions, gameLocale: GameLocale) {
-        this.manager = manager;
-        this.interaction = interaction;
+        super(GameNameType.TicTacToe, manager, interaction, `${options.players[0].id}-${options.players[1].id}-${GameNameType.TicTacToe}`, gameLocale);
         this.players = options.players;
-        this.cooldownKey = `${this.players[0].id}-${this.players[1].id}-${this.gameName}`;
         this.turnTimeout = (options.turnTimeout ?? 30) * 1000;
+        this.closeDelay = Math.min(this.turnTimeout, GAME_TIME);
         this.currentPlayer = Math.random() < 0.5 ? 0 : 1;
         this.difficulty = options.difficulty ?? BotDifficulty.Hard;
         this.loc = gameLocale.tictactoe;
         const theme = options.theme;
         this.colors = {
-            play: theme?.colors?.play ?? 0x5865f2,
-            win: theme?.colors?.win ?? 0xffd700,
-            draw: theme?.colors?.draw ?? 0x808080,
+            play: theme?.colors?.play ?? manager.colors.play,
+            win: theme?.colors?.win ?? manager.colors.win,
+            draw: theme?.colors?.draw ?? manager.colors.end,
         };
         this.emojis = {
             p1: theme?.emojis?.player1 ?? "❌",
@@ -77,6 +79,10 @@ export default class TicTacToe implements IGame {
             empty: theme?.emojis?.empty ?? "⬜",
         };
         this.title = options.lang?.title ?? this.loc.title;
+    }
+
+    private get currentEmoji(): string {
+        return this.currentPlayer === 0 ? this.emojis.p1 : this.emojis.p2;
     }
 
     private checkWin(): boolean {
@@ -101,7 +107,7 @@ export default class TicTacToe implements IGame {
             for (let c = 0; c < 3; c++) {
                 const i = r * 3 + c;
                 const cell = this.board[i]!;
-                const win = this.winLine?.includes(i as never) ?? false;
+                const win = this.winLine?.includes(i) ?? false;
 
                 const emoji = cell === 1 ? this.emojis.p1 : cell === 2 ? this.emojis.p2 : this.emojis.empty;
                 const style = win ? ButtonStyle.Success : cell === 1 ? ButtonStyle.Primary : cell === 2 ? ButtonStyle.Danger : ButtonStyle.Secondary;
@@ -124,9 +130,9 @@ export default class TicTacToe implements IGame {
         return new ContainerBuilder()
             .setAccentColor(color)
             .addTextDisplayComponents(new TextDisplayBuilder().setContent(`## ${this.title}`))
-            .addTextDisplayComponents(new TextDisplayBuilder().setContent(`${this.emojis.p1} **${p1!.username}**  vs  ${this.emojis.p2} **${p2!.username}**`))
+            .addTextDisplayComponents(new TextDisplayBuilder().setContent(`${this.emojis.p1} **${p1.username}**  vs  ${this.emojis.p2} **${p2.username}**`))
             .addSeparatorComponents(new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small))
-            .addTextDisplayComponents(new TextDisplayBuilder().setContent(status))
+            .addTextDisplayComponents(new TextDisplayBuilder().setContent(disabled ? status : `${status}\n${this.closingLine(this.closeDelay)}`))
             .addActionRowComponents(...this.createButtons(disabled));
     }
 
@@ -134,135 +140,60 @@ export default class TicTacToe implements IGame {
         this.manager.cooldowns.replace(this.cooldownKey, 300_000);
 
         const first = this.players[this.currentPlayer]!;
-        const emoji = this.currentPlayer === 0 ? this.emojis.p1 : this.emojis.p2;
-        const status = this.loc.turn(emoji, first.username);
-
-        const message = await this.edit({
-            components: [this.buildContainer(status, this.colors.play)],
-            flags: MessageFlags.IsComponentsV2,
-        });
-
+        const message = await this.render(this.buildContainer(this.loc.turn(this.currentEmoji, first.username), this.colors.play));
         if (!message) return void this.cleanup();
 
-        this.collector = message.createMessageComponentCollector({
-            componentType: ComponentType.Button,
-            time: 300_000,
-            idle: this.turnTimeout,
-            filter: btn => {
-                if (this.players.some(p => p.id === btn.user.id)) return true;
-                safeNotify(btn, {
-                    embeds: [{ description: this.loc.notYourGame, color: Colors.Red }],
-                    flags: MessageFlags.Ephemeral,
-                });
-                return false;
-            },
-        });
+        this.bindCollector(
+            message.createMessageComponentCollector({
+                componentType: ComponentType.Button,
+                time: GAME_TIME,
+                idle: this.turnTimeout,
+                filter: this.onlyUsers(this.players, this.loc.notYourGame),
+            }),
+            (btn: ButtonInteraction) => this.handleButton(btn),
+            () => this.buildContainer(this.loc.timeout, this.colors.draw, true)
+        );
 
-        this.collector.on("collect", (btn: ButtonInteraction) => void this.handleButton(btn).catch(error => this.report(error)));
-        this.collector.on("end", async (_, reason) => {
-            if (reason === "time" || reason === "idle") {
-                try {
-                    await this.edit({
-                        components: [this.buildContainer(this.loc.timeout, this.colors.draw, true)],
-                        flags: MessageFlags.IsComponentsV2,
-                    });
-                } catch (error) {
-                    this.report(error);
-                }
-            }
-        });
-
-        if (first.bot) setTimeout(() => void this.playBotMove().catch(error => this.report(error)), 800);
+        if (first.bot) this.scheduleBotMove();
     }
 
-    private async handleButton(components: ButtonInteraction): Promise<void> {
+    private async handleButton(component: ButtonInteraction): Promise<void> {
+        if (!(await safeDeferUpdate(component, { game: this.gameName }))) return;
+        this.interaction = component;
+
+        if (component.user.id !== this.players[this.currentPlayer]!.id) return void (await this.warn(component, this.loc.notYourTurn));
+
+        const cell = Number(component.customId.replace("ttt_", ""));
+        if (this.board[cell] !== 0) return void (await this.warn(component, this.loc.cellTaken));
+
+        await this.applyMove(cell);
+    }
+
+    private scheduleBotMove(): void {
+        setTimeout(() => {
+            /* The game may have timed out while the bot was "thinking". */
+            if (this.ended) return;
+            void this.applyMove(this.getBotCell()).catch(error => this.report(error));
+        }, BOT_DELAY);
+    }
+
+    /** Plays `cell` for the current player, then ends the game or hands the turn over. */
+    private async applyMove(cell: number): Promise<void> {
         const player = this.players[this.currentPlayer]!;
-        // A dead interaction token cannot be acknowledged: skip this move.
-        if (!(await safeDeferUpdate(components, { game: this.gameName }))) return;
-        this.interaction = components;
-
-        if (components.user.id !== player.id) {
-            return void (await this.followUp(components, {
-                embeds: [{ description: this.loc.notYourTurn, color: Colors.Red }],
-                flags: MessageFlags.Ephemeral,
-            }));
-        }
-
-        const cell = Number(components.customId.replace("ttt_", ""));
-        if (this.board[cell] !== 0) {
-            return void this.followUp(components, {
-                embeds: [{ description: this.loc.cellTaken, color: Colors.Red }],
-                flags: MessageFlags.Ephemeral,
-            });
-        }
-
         this.board[cell] = this.currentPlayer + 1;
 
-        if (this.checkWin()) {
-            this.cleanup();
-            const emoji = this.currentPlayer === 0 ? this.emojis.p1 : this.emojis.p2;
-            return void (await this.edit({
-                components: [this.buildContainer(this.loc.win(emoji, player.username), this.colors.win, true)],
-                flags: MessageFlags.IsComponentsV2,
-            }));
-        }
-
-        if (this.isDraw()) {
-            this.cleanup();
-            return void (await this.edit({
-                components: [this.buildContainer(this.loc.draw, this.colors.draw, true)],
-                flags: MessageFlags.IsComponentsV2,
-            }));
-        }
+        if (this.checkWin()) return void (await this.finish(this.buildContainer(this.loc.win(this.currentEmoji, player.username), this.colors.win, true)));
+        if (this.isDraw()) return void (await this.finish(this.buildContainer(this.loc.draw, this.colors.draw, true)));
 
         this.collector?.resetTimer();
         this.manager.cooldowns.reset(this.cooldownKey, 300_000);
 
         this.currentPlayer = this.currentPlayer === 0 ? 1 : 0;
         const next = this.players[this.currentPlayer]!;
-        const emoji = this.currentPlayer === 0 ? this.emojis.p1 : this.emojis.p2;
 
-        await this.edit({
-            components: [this.buildContainer(this.loc.turn(emoji, next.username), this.colors.play)],
-            flags: MessageFlags.IsComponentsV2,
-        });
+        await this.render(this.buildContainer(this.loc.turn(this.currentEmoji, next.username), this.colors.play));
 
-        if (next.bot) setTimeout(() => void this.playBotMove().catch(error => this.report(error)), 800);
-    }
-
-    private async playBotMove(): Promise<void> {
-        const cell = this.getBotCell();
-        this.board[cell] = (this.currentPlayer + 1) as 1 | 2;
-        const player = this.players[this.currentPlayer]!;
-
-        if (this.checkWin()) {
-            this.cleanup();
-            const emoji = this.currentPlayer === 0 ? this.emojis.p1 : this.emojis.p2;
-            return void (await this.edit({
-                components: [this.buildContainer(this.loc.win(emoji, player.username), this.colors.win, true)],
-                flags: MessageFlags.IsComponentsV2,
-            }));
-        }
-
-        if (this.isDraw()) {
-            this.cleanup();
-            return void (await this.edit({
-                components: [this.buildContainer(this.loc.draw, this.colors.draw, true)],
-                flags: MessageFlags.IsComponentsV2,
-            }));
-        }
-
-        this.collector?.resetTimer();
-        this.manager.cooldowns.reset(this.cooldownKey, 300_000);
-
-        this.currentPlayer = this.currentPlayer === 0 ? 1 : 0;
-        const next = this.players[this.currentPlayer]!;
-        const emoji = this.currentPlayer === 0 ? this.emojis.p1 : this.emojis.p2;
-
-        await this.edit({
-            components: [this.buildContainer(this.loc.turn(emoji, next.username), this.colors.play)],
-            flags: MessageFlags.IsComponentsV2,
-        });
+        if (next.bot) this.scheduleBotMove();
     }
 
     private getBotCell(): number {
@@ -276,10 +207,10 @@ export default class TicTacToe implements IGame {
         const optimalChance = this.difficulty === BotDifficulty.Normal ? 0.5 : this.difficulty === BotDifficulty.Hard ? 0.8 : 1;
         if (Math.random() > optimalChance) return randomCell();
 
-        // Every opening leads to a draw under perfect play, so skip the full search and take the centre.
+        /* Every opening leads to a draw under perfect play, so skip the full search and take the centre. */
         if (empty.length === 9) return 4;
 
-        const botPiece = (this.currentPlayer + 1) as 1 | 2;
+        const botPiece = this.currentPlayer === 0 ? 1 : 2;
         let bestScore = -Infinity;
         let bestCell = empty[0]!;
         for (const i of empty) {
@@ -301,13 +232,15 @@ export default class TicTacToe implements IGame {
         return false;
     }
 
-    // Depth-weighted minimax with alpha-beta pruning: win → +depth, loss → -depth, draw → 0,
-    // so the bot prefers faster wins and slower losses.
+    /*
+     * Depth-weighted minimax with alpha-beta pruning: win → +depth, loss → -depth, draw → 0,
+     * so the bot prefers faster wins and slower losses.
+     */
     private minimax(lastMove: number, lastPiece: 1 | 2, isMax: boolean, botPiece: 1 | 2, movesLeft: number, depth: number, alpha: number, beta: number): number {
         if (this.isWinningMove(lastMove, lastPiece)) return lastPiece === botPiece ? depth : -depth;
         if (movesLeft === 0) return 0;
 
-        const piece: 1 | 2 = isMax ? botPiece : ((3 - botPiece) as 1 | 2);
+        const piece: 1 | 2 = isMax ? botPiece : botPiece === 1 ? 2 : 1;
 
         if (isMax) {
             let best = -Infinity;
@@ -332,28 +265,5 @@ export default class TicTacToe implements IGame {
             if (beta <= alpha) break;
         }
         return best;
-    }
-
-    /** `editReply` on the game message, guarded by the library error handler. Resolves to `null` when the message is gone. */
-    private edit(options: Parameters<typeof safeEdit>[1]) {
-        return safeEdit(this.interaction, options, { game: this.gameName });
-    }
-
-    /** `followUp` guarded by the library error handler. */
-    private followUp(interaction: Parameters<typeof safeFollowUp>[0], options: Parameters<typeof safeFollowUp>[1]) {
-        return safeFollowUp(interaction, options, { game: this.gameName });
-    }
-
-    /** Reports an error raised from a collector or the bot move timer — nothing can `await` those. */
-    private report(error: unknown): void {
-        reportError(error, { game: this.gameName });
-    }
-
-    private cleanup(): void {
-        if (this.collector) {
-            this.collector.stop("cleanup");
-            this.collector = null;
-        }
-        this.manager.cooldowns.delete(this.cooldownKey);
     }
 }

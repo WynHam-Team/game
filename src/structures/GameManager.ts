@@ -1,28 +1,21 @@
-import {
-    DiscordAction,
-    GameNameType,
-    WynhamErrorCode,
-    type Connect4Options,
-    type GameLocale,
-    type GameManagerOptions,
-    type GameOptionsType,
-    type HangmanOptions,
-    type RPSOptions,
-    type SnakeOptions,
-    type TicTacToeOptions,
-} from "@/structures/Types";
+import { DiscordAction, GameNameType, WynhamErrorCode, type GameColors, type GameLauncher, type GameLocale, type GameManagerOptions, type GameOptionsMap } from "@/structures/Types";
 import { Client, Colors, Interaction, Locale, MessageFlags, RepliableInteraction, User } from "discord.js";
 import { Connect4, RPS, TicTacToe, Hangman, Snake } from "@/games";
-import { CooldownsManager, MenuSelectDifficulty, MenuWaitPlayer, gameCheck, getLang } from "@/structures/Utils";
+import { CooldownsManager, MenuSelectDifficulty, MenuWaitPlayer, gameCheck, getLang, isSupportedLocale } from "@/structures/Utils";
 import { locales } from "@/locales";
 import { safeDiscordCall, safeFollowUp, WynhamGamesError } from "@/structures/Errors";
 
+const DEFAULT_COLORS: GameColors = {
+    play: 0x5865f2,
+    win: 0xffd700,
+    end: 0x808080,
+};
+
 export class GameManager {
-    /** The bot's client instance. */
     public readonly client: Client;
-    /** The manager's configuration options. */
     public readonly options: GameManagerOptions;
-    /** Cooldowns manager */
+    /** Accent colors every game and menu falls back to when its own `theme.colors` leaves one out. */
+    public readonly colors: GameColors;
     public readonly cooldowns = CooldownsManager;
 
     /**
@@ -33,26 +26,32 @@ export class GameManager {
         this.valideOptions(client, options);
 
         this.client = client;
+        this.colors = { ...DEFAULT_COLORS, ...options?.colors };
         this.options = {
             antiSpam: {
                 enable: options?.antiSpam?.enable ?? true,
                 time: options?.antiSpam?.time ?? 5_000,
             },
             locale: options?.locale ?? Locale.EnglishUS,
+            colors: this.colors,
         };
     }
 
-    /** Validates the given options */
     private valideOptions(client: Client, options?: GameManagerOptions) {
         if (!client) throw new WynhamGamesError(WynhamErrorCode.ClientMissing);
-        const supportedLocales = Object.keys(locales);
+        if (!options) return;
 
-        if (options) {
-            if (options.locale && !supportedLocales.includes(options.locale)) {
-                throw new WynhamGamesError(WynhamErrorCode.LocaleNotSupported, { detail: `(received: "${options.locale}", available: ${supportedLocales.join(", ")})` });
-            }
-            if (options.antiSpam && !options.antiSpam.enable && (options.antiSpam.time ?? 5_000) <= 0) {
-                throw new WynhamGamesError(WynhamErrorCode.InvalidAntiSpamTime, { detail: `(received: ${options.antiSpam.time})` });
+        if (options.locale && !isSupportedLocale(options.locale)) {
+            const supportedLocales = Object.keys(locales);
+            throw new WynhamGamesError(WynhamErrorCode.LocaleNotSupported, { detail: `(received: "${options.locale}", available: ${supportedLocales.join(", ")})` });
+        }
+        /* The time only matters while the anti-spam is on. */
+        if ((options.antiSpam?.enable ?? true) && (options.antiSpam?.time ?? 5_000) <= 0) {
+            throw new WynhamGamesError(WynhamErrorCode.InvalidAntiSpamTime, { detail: `(received: ${options.antiSpam?.time})` });
+        }
+        for (const [name, color] of Object.entries(options.colors ?? {})) {
+            if (!Number.isInteger(color) || color < 0 || color > 0xffffff) {
+                throw new WynhamGamesError(WynhamErrorCode.InvalidColor, { detail: `(received: colors.${name} = ${color})` });
             }
         }
     }
@@ -61,130 +60,120 @@ export class GameManager {
      * Validates the players, shows the invite and launches the game.
      * @param gameName The game to launch (see `GameNameType`).
      * @param interaction The slash command interaction that triggers the game.
-     * @param options Players and visual customization.
+     * @param options Players and visual customization. Their type follows `gameName`.
      */
-    createGame(gameName: GameNameType.Connect4, interaction: Interaction, options: Connect4Options): Promise<void>;
-    createGame(gameName: GameNameType.RPS, interaction: Interaction, options: RPSOptions): Promise<void>;
-    createGame(gameName: GameNameType.TicTacToe, interaction: Interaction, options: TicTacToeOptions): Promise<void>;
-    createGame(gameName: GameNameType.Hangman, interaction: Interaction, options: HangmanOptions): Promise<void>;
-    createGame(gameName: GameNameType.Snake, interaction: Interaction, options: SnakeOptions): Promise<void>;
-    async createGame(gameName: GameNameType, interaction: Interaction, options: GameOptionsType): Promise<void> {
+    async createGame<G extends GameNameType>(gameName: G, interaction: Interaction, options: GameOptionsMap[G]): Promise<void> {
         if (!interaction.isRepliable()) throw new WynhamGamesError(WynhamErrorCode.InteractionNotRepliable);
+        /* Validated before deferring, so a bad option never leaves a "thinking…" reply behind. */
+        gameCheck(options);
+
         if (!interaction.deferred && !interaction.replied) {
-            // A dead interaction (expired 3s window, already acknowledged elsewhere) resolves to null: nothing can be sent anymore.
+            /* A dead interaction (expired 3s window, already acknowledged elsewhere) resolves to null: nothing can be sent anymore. */
             const deferred = await safeDiscordCall(() => interaction.deferReply(), { action: DiscordAction.Reply, game: gameName });
             if (!deferred) return;
         }
 
-        gameCheck(options);
-        const gameLocale = getLang(options.locale);
+        const gameLocale = getLang(options.locale ?? this.options.locale);
+        const launch: GameLauncher<G> = this.launchers[gameName];
+        await launch(interaction, options, gameLocale);
+    }
 
-        // Snake is single-player: no invite, no second player.
-        if (gameName === GameNameType.Snake) {
-            const opt = options as SnakeOptions;
+    /* One launcher per game, so each one gets its own options type without casting. */
+    private readonly launchers: { [G in GameNameType]: GameLauncher<G> } = {
+        /* Snake is single-player: no invite, no second player. */
+        [GameNameType.Snake]: async (interaction, options, gameLocale) => {
+            const { player } = options;
+            if (player.bot) return void (await this.deny(interaction, gameLocale.manager.cantPlayWithBot, true));
+            if (!(await this.checkCooldowns(interaction, gameLocale, `${player.id}-${GameNameType.Snake}`, `${player.id}-spam`))) return;
 
-            if (opt.player.bot) {
-                return void (await safeFollowUp(interaction, {
-                    embeds: [{ description: gameLocale.manager.cantPlayWithBot, color: Colors.Red }],
-                    flags: MessageFlags.Ephemeral,
-                }));
+            await new Snake(this, interaction, options, gameLocale).launch();
+        },
+
+        [GameNameType.Connect4]: async (interaction, options, gameLocale) => {
+            if (!(await this.checkDuelCooldowns(interaction, GameNameType.Connect4, options.players, gameLocale))) return;
+            if (!(await this.invitePlayers(interaction, GameNameType.Connect4, options.players, gameLocale, options.lang?.inviteTitle ?? gameLocale.connect4.inviteTitle))) return;
+            await new Connect4(this, interaction, options, gameLocale).launch();
+        },
+
+        [GameNameType.RPS]: async (interaction, options, gameLocale) => {
+            if (!(await this.checkDuelCooldowns(interaction, GameNameType.RPS, options.players, gameLocale))) return;
+            /* A bot opponent cannot answer an invite: it plays straight away. */
+            if (!options.players[1].bot && !(await this.invitePlayers(interaction, GameNameType.RPS, options.players, gameLocale, options.lang?.inviteTitle ?? gameLocale.rps.inviteTitle))) return;
+            await new RPS(this, interaction, options, gameLocale).launch();
+        },
+
+        [GameNameType.TicTacToe]: async (interaction, options, gameLocale) => {
+            if (!(await this.checkDuelCooldowns(interaction, GameNameType.TicTacToe, options.players, gameLocale))) return;
+
+            if (options.players[1].bot) {
+                /* A difficulty set by the developer skips the menu. */
+                const difficulty = options.difficulty ?? (await new MenuSelectDifficulty(this, interaction, GameNameType.TicTacToe, options.players, gameLocale.difficulty).ask());
+                if (!difficulty) return;
+                await new TicTacToe(this, interaction, { ...options, difficulty }, gameLocale).launch();
+                return;
             }
 
-            const cooldownKey = `${opt.player.id}-${gameName}`;
-            const playing = this.cooldowns.see(cooldownKey);
-            if (playing) {
-                return void (await safeFollowUp(interaction, { embeds: [{ description: gameLocale.manager.alreadyPlaying(playing), color: Colors.Red }] }));
-            }
+            if (!(await this.invitePlayers(interaction, GameNameType.TicTacToe, options.players, gameLocale, options.lang?.inviteTitle ?? gameLocale.tictactoe.inviteTitle))) return;
+            await new TicTacToe(this, interaction, options, gameLocale).launch();
+        },
 
-            if (this.options.antiSpam && this.options.antiSpam.enable && this.options.antiSpam.time) {
-                const spamKey = `${opt.player.id}-spam`;
-                const time = this.cooldowns.see(spamKey);
-                if (time) {
-                    return void (await safeFollowUp(interaction, { embeds: [{ description: gameLocale.manager.wait(time), color: Colors.Red }] }));
-                }
-                this.cooldowns.add(spamKey, this.options.antiSpam.time);
-            }
+        [GameNameType.Hangman]: async (interaction, options, gameLocale) => {
+            if (!(await this.checkDuelCooldowns(interaction, GameNameType.Hangman, options.players, gameLocale))) return;
+            if (!(await this.invitePlayers(interaction, GameNameType.Hangman, options.players, gameLocale, options.lang?.inviteTitle ?? gameLocale.hangman.inviteTitle))) return;
+            await new Hangman(this, interaction, options, gameLocale).launch();
+        },
+    };
 
-            await new Snake(this, interaction, opt, gameLocale).launch();
-            return;
-        }
-
-        const { players } = options as Connect4Options | RPSOptions | TicTacToeOptions | HangmanOptions;
+    /** `checkCooldowns` for a two-player game: the anti-spam is shared by the pair, whatever the order. */
+    private checkDuelCooldowns(interaction: RepliableInteraction, gameName: GameNameType, players: [User, User], gameLocale: GameLocale): Promise<boolean> {
         const [player1, player2] = players;
-
-        const time = this.cooldowns.see(`${player1.id}-${player2.id}-${gameName}`);
-        if (time) return void (await safeFollowUp(interaction, { embeds: [{ description: gameLocale.manager.alreadyPlaying(time), color: Colors.Red }] }));
-
-        if (this.options.antiSpam && this.options.antiSpam.enable && this.options.antiSpam.time) {
-            const cacheKey = [player1.id, player2.id].sort().join("-");
-            const spamTime = this.cooldowns.see(cacheKey);
-            if (spamTime) return void (await safeFollowUp(interaction, { embeds: [{ description: gameLocale.manager.wait(spamTime), color: Colors.Red }] }));
-            this.cooldowns.add(cacheKey, this.options.antiSpam.time);
-        }
-
-        switch (gameName) {
-            case GameNameType.Connect4: {
-                const opt = options as Connect4Options;
-                if (!(await this.invitePlayers(interaction, gameName, players, gameLocale, gameLocale.connect4.inviteTitle, opt.locale))) return;
-                await new Connect4(this, interaction, opt, gameLocale).launch();
-                break;
-            }
-
-            case GameNameType.RPS: {
-                const opt = options as RPSOptions;
-                if (!player2.bot && !(await this.invitePlayers(interaction, gameName, players, gameLocale, gameLocale.rps.inviteTitle, opt.locale))) return;
-                await new RPS(this, interaction, opt, gameLocale).launch();
-                break;
-            }
-
-            case GameNameType.TicTacToe: {
-                const opt = options as TicTacToeOptions;
-                if (player2.bot) {
-                    const diff = await new MenuSelectDifficulty(this, interaction, gameName, players, opt.locale).waitForAnswer();
-                    if (!diff) break;
-                    await new TicTacToe(this, interaction, { ...opt, difficulty: diff.difficulty }, gameLocale).launch();
-                    break;
-                }
-
-                if (!(await this.invitePlayers(interaction, gameName, players, gameLocale, gameLocale.tictactoe.inviteTitle, opt.locale))) return;
-                await new TicTacToe(this, interaction, opt, gameLocale).launch();
-                break;
-            }
-
-            case GameNameType.Hangman: {
-                const opt = options as HangmanOptions;
-                if (!(await this.invitePlayers(interaction, gameName, players, gameLocale, gameLocale.hangman.inviteTitle, opt.locale))) return;
-                await new Hangman(this, interaction, opt, gameLocale).launch();
-                break;
-            }
-        }
+        const pairKey = [player1.id, player2.id].sort().join("-");
+        return this.checkCooldowns(interaction, gameLocale, `${player1.id}-${player2.id}-${gameName}`, pairKey);
     }
 
-    /** Validates the players then waits for the challenged player to accept the invite. */
-    private async invitePlayers(interaction: RepliableInteraction, gameName: GameNameType, players: [User, User], gameLocale: GameLocale, title: string, locale?: Locale): Promise<boolean> {
+    /**
+     * Refuses the game if it is already running (`playingKey`) or was started too recently (`spamKey`),
+     * then arms the anti-spam cooldown. Resolves to whether the game may start.
+     */
+    private async checkCooldowns(interaction: RepliableInteraction, gameLocale: GameLocale, playingKey: string, spamKey: string): Promise<boolean> {
+        const playing = this.cooldowns.see(playingKey);
+        if (playing) {
+            await this.deny(interaction, gameLocale.manager.alreadyPlaying(playing));
+            return false;
+        }
+
+        const antiSpam = this.options.antiSpam;
+        if (antiSpam?.enable && antiSpam.time) {
+            const wait = this.cooldowns.see(spamKey);
+            if (wait) {
+                await this.deny(interaction, gameLocale.manager.wait(wait));
+                return false;
+            }
+            this.cooldowns.add(spamKey, antiSpam.time);
+        }
+        return true;
+    }
+
+    private deny(interaction: RepliableInteraction, description: string, ephemeral = false) {
+        return safeFollowUp(interaction, {
+            embeds: [{ description, color: Colors.Red }],
+            ...(ephemeral ? { flags: MessageFlags.Ephemeral } : {}),
+        });
+    }
+
+    /** Checks the players then waits for the challenged one to accept the invite. */
+    private async invitePlayers(interaction: RepliableInteraction, gameName: GameNameType, players: [User, User], gameLocale: GameLocale, title: string): Promise<boolean> {
         if (!(await this.validatePlayers(interaction, players, gameLocale))) return false;
-        return new MenuWaitPlayer(this, interaction, gameName, players, { title }, locale).verify();
+        return new MenuWaitPlayer(this, interaction, gameName, players, title, gameLocale.invite).ask();
     }
 
-    /** Checks that players are valid (not the same user, not a bot as challenger). */
+    /** Refuses a game against yourself or against a bot. */
     private async validatePlayers(interaction: RepliableInteraction, players: [User, User], locale: GameLocale): Promise<boolean> {
         const [player1, player2] = players;
-        if (player1.id === player2.id) {
-            await safeFollowUp(interaction, {
-                embeds: [{ description: locale.manager.selfPlay, color: Colors.Red }],
-                flags: MessageFlags.Ephemeral,
-            });
-            return false;
-        }
+        const refusal = player1.id === player2.id ? locale.manager.selfPlay : player1.bot || player2.bot ? locale.manager.cantPlayWithBot : null;
+        if (!refusal) return true;
 
-        if (player2.bot || player1.bot) {
-            await safeFollowUp(interaction, {
-                embeds: [{ description: locale.manager.cantPlayWithBot, color: Colors.Red }],
-                flags: MessageFlags.Ephemeral,
-            });
-            return false;
-        }
-
-        return true;
+        await this.deny(interaction, refusal, true);
+        return false;
     }
 }
