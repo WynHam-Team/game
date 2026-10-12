@@ -41,13 +41,6 @@ export default class RPS extends BaseGame {
     private readonly closeDelay: number;
     /* Choice of each player, indexed like `players`. `null` until they pick. */
     private choices: [Choice | null, Choice | null] = [null, null];
-    /**
-     * Serializes button handling one click at a time. Two players clicking within the same
-     * round-trip would otherwise both read `choices` before either has written to it, so the
-     * "both chosen" check can miss the other click and the reply flips between the reveal and
-     * the "waiting" message depending on which `editReply` lands last.
-     */
-    private queue: Promise<void> = Promise.resolve();
 
     constructor(manager: GameManagerType, interaction: RepliableInteraction, options: RPSOptions, gameLocale: GameLocale) {
         super(GameNameType.RPS, manager, interaction, `${options.players[0].id}-${options.players[1].id}-${GameNameType.RPS}`, gameLocale);
@@ -91,13 +84,17 @@ export default class RPS extends BaseGame {
                 idle: this.turnTimeout,
                 filter: this.onlyUsers(this.players, this.loc.notYourGame),
             }),
-            (btn: ButtonInteraction) => (this.queue = this.queue.then(() => this.handleButton(btn)).catch(error => this.report(error))),
+            (btn: ButtonInteraction) => this.handleButton(btn),
             () => this.buildTimeoutContainer()
         );
     }
 
     private async handleButton(component: ButtonInteraction): Promise<void> {
         if (!(await safeDeferUpdate(component, { game: this.gameName }))) return;
+        await this.serialize(() => this.applyChoice(component));
+    }
+
+    private async applyChoice(component: ButtonInteraction): Promise<void> {
         this.interaction = component;
 
         /* The collector filter only lets the two players through. */

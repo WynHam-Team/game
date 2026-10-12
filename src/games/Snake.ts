@@ -113,6 +113,10 @@ export default class Snake extends BaseGame {
 
     private async handleButton(btn: ButtonInteraction): Promise<void> {
         if (!(await safeDeferUpdate(btn, { game: this.gameName }))) return;
+        await this.serialize(() => this.applyAction(btn));
+    }
+
+    private async applyAction(btn: ButtonInteraction): Promise<void> {
         this.interaction = btn;
 
         const action = btn.customId.split("_")[1]!;

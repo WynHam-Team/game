@@ -21,6 +21,7 @@ import {
     ButtonBuilder,
     ButtonStyle,
     ButtonInteraction,
+    ModalSubmitInteraction,
 } from "discord.js";
 
 /* Hard cap on the game's length, restarted after every guess like the idle timer. */
@@ -84,19 +85,24 @@ export default class Hangman extends BaseGame {
 
         if (component.isStringSelectMenu()) {
             if (!(await safeDeferUpdate(component, { game: this.gameName }))) return;
-            this.interaction = component;
 
-            const letter = component.values[0]!.toUpperCase();
-            if (this.guessed.has(letter)) return void (await this.warn(component, this.loc.alreadyGuessed(letter)));
+            return this.serialize(async () => {
+                this.interaction = component;
+                /* The turn may have moved on while the click was being acknowledged. */
+                if (this.players[this.currentPlayer]!.id !== player.id) return void (await this.warn(component, this.loc.notYourTurn));
 
-            this.guessed.add(letter);
-            if (!this.word.includes(letter)) this.wrongCount++;
+                const letter = component.values[0]!.toUpperCase();
+                if (this.guessed.has(letter)) return void (await this.warn(component, this.loc.alreadyGuessed(letter)));
 
-            if (this.wordLetters.every(l => this.guessed.has(l))) {
-                return void (await this.finish(this.buildContainer(this.loc.win(player.username, this.word), this.colors.win, true)));
-            }
+                this.guessed.add(letter);
+                if (!this.word.includes(letter)) this.wrongCount++;
 
-            return this.nextTurnOrLose();
+                if (this.wordLetters.every(l => this.guessed.has(l))) {
+                    return void (await this.finish(this.buildContainer(this.loc.win(player.username, this.word), this.colors.win, true)));
+                }
+
+                await this.nextTurnOrLose();
+            });
         }
 
         await this.handleWordGuess(component, player);
@@ -115,8 +121,11 @@ export default class Hangman extends BaseGame {
         if (!modalSubmit) return;
 
         if (!(await safeDeferUpdate(modalSubmit, { game: this.gameName }))) return;
-        /* The game ended or the turn moved on while the modal was open. */
-        if (this.ended) return;
+        await this.serialize(() => this.applyWordGuess(modalSubmit, player));
+    }
+
+    private async applyWordGuess(modalSubmit: ModalSubmitInteraction, player: User): Promise<void> {
+        /* The turn may have moved on while the modal was open (`serialize` already skips an ended game). */
         if (this.players[this.currentPlayer]!.id !== player.id) return void (await this.warn(modalSubmit, this.loc.notYourTurn));
 
         const guess = modalSubmit.fields.getTextInputValue("value").toUpperCase().trim();

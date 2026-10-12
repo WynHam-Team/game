@@ -12,6 +12,8 @@ export abstract class BaseGame {
     /** Set once the game is over, so delayed work (timers, pending modals) can bail out. */
     protected ended = false;
     private readonly timerLoc: TimerLocale;
+    /** Tail of the move queue, see `serialize()`. */
+    private moveQueue: Promise<void> = Promise.resolve();
 
     protected constructor(gameName: GameNameType, manager: GameManagerType, interaction: RepliableInteraction, cooldownKey: string, gameLocale: GameLocale) {
         this.gameName = gameName;
@@ -50,6 +52,18 @@ export abstract class BaseGame {
         collector.on("end", (_, reason) => {
             if (reason === "time" || reason === "idle") void this.finish(onTimeout()).catch(error => this.report(error));
         });
+    }
+
+    /**
+     * Runs `task` once every earlier task has settled, and skips it once the game is over.
+     * Clicks are handled concurrently, so without it two spammed moves race: their edits land
+     * out of order (stale board on screen) and a click still in flight can play on after a win.
+     * Acknowledge the interaction *before* queueing, so its 3 second window never waits on the queue.
+     */
+    protected serialize(task: () => Promise<void>): Promise<void> {
+        const run = this.moveQueue.then(() => (this.ended ? undefined : task()));
+        this.moveQueue = run.catch(() => undefined);
+        return run;
     }
 
     /** Shows `container` on the game message. Resolves to `null` when the message is gone. */

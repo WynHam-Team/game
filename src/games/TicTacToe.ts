@@ -159,21 +159,24 @@ export default class TicTacToe extends BaseGame {
 
     private async handleButton(component: ButtonInteraction): Promise<void> {
         if (!(await safeDeferUpdate(component, { game: this.gameName }))) return;
-        this.interaction = component;
 
-        if (component.user.id !== this.players[this.currentPlayer]!.id) return void (await this.warn(component, this.loc.notYourTurn));
+        await this.serialize(async () => {
+            this.interaction = component;
 
-        const cell = Number(component.customId.replace("ttt_", ""));
-        if (this.board[cell] !== 0) return void (await this.warn(component, this.loc.cellTaken));
+            if (component.user.id !== this.players[this.currentPlayer]!.id) return void (await this.warn(component, this.loc.notYourTurn));
 
-        await this.applyMove(cell);
+            const cell = Number(component.customId.replace("ttt_", ""));
+            if (this.board[cell] !== 0) return void (await this.warn(component, this.loc.cellTaken));
+
+            await this.applyMove(cell);
+        });
     }
 
     private scheduleBotMove(): void {
         setTimeout(() => {
             /* The game may have timed out while the bot was "thinking". */
             if (this.ended) return;
-            void this.applyMove(this.getBotCell()).catch(error => this.report(error));
+            void this.serialize(() => this.applyMove(this.getBotCell())).catch(error => this.report(error));
         }, BOT_DELAY);
     }
 

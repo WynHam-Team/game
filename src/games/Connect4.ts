@@ -178,7 +178,7 @@ export default class Connect4 extends BaseGame {
         if (this.turnTimer) clearTimeout(this.turnTimer);
         /* The game may have ended while the last edit was in flight. */
         if (this.ended) return;
-        this.turnTimer = setTimeout(() => void this.handleTurnTimeout().catch(error => this.report(error)), this.turnTimeout);
+        this.turnTimer = setTimeout(() => void this.serialize(() => this.handleTurnTimeout()).catch(error => this.report(error)), this.turnTimeout);
     }
 
     private async handleTurnTimeout(): Promise<void> {
@@ -219,6 +219,10 @@ export default class Connect4 extends BaseGame {
 
     private async playMove(col: number, component: ButtonInteraction | StringSelectMenuInteraction): Promise<void> {
         if (!(await safeDeferUpdate(component, { game: this.gameName }))) return;
+        await this.serialize(() => this.applyMove(col, component));
+    }
+
+    private async applyMove(col: number, component: ButtonInteraction | StringSelectMenuInteraction): Promise<void> {
         this.interaction = component;
 
         const player = this.players[this.currentPlayer]!;
