@@ -1,9 +1,10 @@
 import { Locale } from "discord.js";
+import type { GameLocale } from "@/structures/Types";
 
-import enUS from "./en/en-US";
-import fr from "./fr/fr";
-import es from "./es/es";
-import it from "./it/it";
+import enUS from "./en-US";
+import fr from "./fr";
+import es from "./es";
+import it from "./it";
 
 /* ─── Locale map ─────────────────────────────────────────────────────────────── */
 
@@ -21,4 +22,4 @@ export const locales = {
     [Locale.French]: fr,
     [Locale.SpanishES]: es,
     [Locale.Italian]: it,
-} satisfies Partial<Record<Locale, typeof enUS>>;
+} satisfies Partial<Record<Locale, GameLocale>>;

@@ -1,9 +1,6 @@
 import type { ButtonStyle, Locale, RepliableInteraction, User } from "discord.js";
 import type { WynhamGamesError } from "@/structures/Errors";
-import type enUS from "@/locales/en/en-US";
-import type fr from "@/locales/fr/fr";
-import type es from "@/locales/es/es";
-import type it from "@/locales/it/it";
+import type enUS from "@/locales/en-US";
 export * from "@/locales";
 
 /* ─── Enums ──────────────────────────────────────────────────────────────────── */
@@ -275,11 +272,11 @@ export type Direction = "up" | "down" | "left" | "right";
 
 /*
  * ─── Locales ──────────────────────────────────────────────────────────────────
- * Derived from the locale files themselves, so they can never drift from the real strings.
+ * Derived from the English locale, so the type can never drift from the real strings.
  */
 
-/** Union of all built-in locales: hovering in your IDE shows the actual translated strings. */
-export type GameLocale = typeof enUS | typeof fr | typeof es | typeof it;
+/** Shape of a locale. Every other locale is checked against it with `satisfies GameLocale`. */
+export type GameLocale = typeof enUS;
 
 export type InviteLocale = GameLocale["invite"];
 export type DifficultyLocale = GameLocale["difficulty"];

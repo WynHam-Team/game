@@ -4,24 +4,29 @@ import { Colors, ContainerBuilder, InteractionCollector, MessageComponentInterac
 
 /** Shared plumbing for every game: guarded Discord calls, collector wiring and cleanup. */
 export abstract class BaseGame {
+    /* Set once in the constructor. */
     public readonly gameName: GameNameType;
     protected readonly manager: GameManagerType;
-    protected interaction: RepliableInteraction;
     protected readonly cooldownKey: string;
+    private readonly timerLoc: TimerLocale;
+
+    /* Game state, changes while the game runs. */
+    protected interaction: RepliableInteraction;
     protected collector: InteractionCollector<any> | null = null;
     /** Set once the game is over, so delayed work (timers, pending modals) can bail out. */
     protected ended = false;
-    private readonly timerLoc: TimerLocale;
     /** Tail of the move queue, see `serialize()`. */
     private moveQueue: Promise<void> = Promise.resolve();
 
     protected constructor(gameName: GameNameType, manager: GameManagerType, interaction: RepliableInteraction, cooldownKey: string, gameLocale: GameLocale) {
         this.gameName = gameName;
         this.manager = manager;
-        this.interaction = interaction;
         this.cooldownKey = cooldownKey;
         this.timerLoc = gameLocale.timer;
+        this.interaction = interaction;
     }
+
+    abstract launch(): Promise<void>;
 
     /**
      * "Game ends in…" line for a game that closes after `delay` ms without a move.
@@ -30,8 +35,6 @@ export abstract class BaseGame {
     protected closingLine(delay: number): string {
         return this.timerLoc.closesIn(String(Math.floor((Date.now() + delay) / 1000)));
     }
-
-    abstract launch(): Promise<void>;
 
     /** Collector filter that lets `users` through and warns everybody else with `message`. */
     protected onlyUsers(users: readonly User[], message: string) {

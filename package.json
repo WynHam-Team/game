@@ -21,9 +21,9 @@
         "node": ">=22"
     },
     "devDependencies": {
-        "discord.js": "^14.27.0",
+        "discord.js": "^14.28.1",
         "eslint-config-prettier": "^10.1.8",
-        "tsc-alias": "^1.9.7",
+        "tsc-alias": "^1.9.10",
         "typescript": "^7.0.2"
     },
     "peerDependencies": {
@@ -33,10 +33,16 @@
         "lru-cache": "^11.5.3"
     },
     "keywords": [
-        "HamBot",
-        "WynxBot",
-        "Mini-game",
+        "discord",
         "discord.js",
-        "games"
+        "discord-bot",
+        "discord-games",
+        "mini-games",
+        "games",
+        "connect4",
+        "tictactoe",
+        "rock-paper-scissors",
+        "hangman",
+        "snake"
     ]
 }

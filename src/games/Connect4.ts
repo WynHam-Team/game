@@ -199,7 +199,7 @@ export default class Connect4 extends BaseGame {
         this.manager.cooldowns.replace(this.cooldownKey, 300_000);
 
         const firstPlayer = this.players[this.currentPlayer]!;
-        const firstStatus = this.loc.firstTurn(this.cellEmoji(this.currentPlayer + 1), userMention(firstPlayer.id), this.deadline());
+        const firstStatus = this.loc.turn(this.cellEmoji(this.currentPlayer + 1), userMention(firstPlayer.id), this.deadline());
 
         const message = await this.render(this.buildContainer(firstStatus, this.colors.play));
         if (!message) return void this.cleanup();

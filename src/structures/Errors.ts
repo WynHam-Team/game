@@ -84,12 +84,8 @@ export class WynhamGamesError extends Error {
         const parts: string[] = [ErrorMessages[code]];
         if (data.detail) parts.push(data.detail);
         if (data.action || data.game) {
-            const context: string[] = [];
-            if (data.action) context.push(data.action);
-            if (data.game) context.push(data.game);
-            if (data.discordCode !== undefined) context.push(`Discord ${data.discordCode}`);
-            if (data.status !== undefined) context.push(`HTTP ${data.status}`);
-            parts.push(`[${context.join(" • ")}]`);
+            const context = [data.action, data.game, data.discordCode !== undefined && `Discord ${data.discordCode}`, data.status !== undefined && `HTTP ${data.status}`];
+            parts.push(`[${context.filter(Boolean).join(" • ")}]`);
         }
 
         super(parts.join(" "), data.cause !== undefined ? { cause: data.cause } : undefined);
@@ -103,7 +99,7 @@ export class WynhamGamesError extends Error {
         this.url = data.url;
         this.recoverable = data.recoverable ?? RECOVERABLE_CODES.has(code);
 
-        Error.captureStackTrace?.(this, WynhamGamesError);
+        Error.captureStackTrace(this, WynhamGamesError);
     }
 
     public override get name(): string {
@@ -135,39 +131,32 @@ export function isWynhamGamesError(error: unknown): error is WynhamGamesError {
 export function toWynhamError(error: unknown, context: GameCallContext & { action?: DiscordAction | undefined }): WynhamGamesError {
     if (isWynhamGamesError(error)) return error;
 
+    const base = { action: context.action, game: context.game, cause: error };
+
     if (error instanceof DiscordAPIError) {
         const code = typeof error.code === "number" ? (DISCORD_CODES.get(error.code) ?? WynhamErrorCode.UnknownDiscordError) : WynhamErrorCode.UnknownDiscordError;
 
         return new WynhamGamesError(code, {
+            ...base,
             detail: code === WynhamErrorCode.UnknownDiscordError ? error.message : undefined,
-            action: context.action,
-            game: context.game,
             discordCode: error.code,
             status: error.status,
             method: error.method,
             url: error.url,
-            cause: error,
         });
     }
 
     if (error instanceof HTTPError) {
         return new WynhamGamesError(error.status === 429 ? WynhamErrorCode.RateLimited : WynhamErrorCode.NetworkError, {
+            ...base,
             detail: error.message,
-            action: context.action,
-            game: context.game,
             status: error.status,
             method: error.method,
             url: error.url,
-            cause: error,
         });
     }
 
-    return new WynhamGamesError(WynhamErrorCode.UnexpectedError, {
-        detail: error instanceof Error ? error.message : String(error),
-        action: context.action,
-        game: context.game,
-        cause: error,
-    });
+    return new WynhamGamesError(WynhamErrorCode.UnexpectedError, { ...base, detail: error instanceof Error ? error.message : String(error) });
 }
 
 /**
