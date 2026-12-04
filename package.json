@@ -4,6 +4,14 @@
     "description": "Create and manage interactive mini-games (Connect Four, Tic-Tac-Toe, Rock Paper Scissors, Hangman) inside your Discord bot, built on top of Discord.js.",
     "author": "Yanis Hamburger & Stefanoz",
     "license": "MIT",
+    "homepage": "https://github.com/WynHam-Team/game#readme",
+    "repository": {
+        "type": "git",
+        "url": "git+https://github.com/WynHam-Team/game.git"
+    },
+    "bugs": {
+        "url": "https://github.com/WynHam-Team/game/issues"
+    },
     "main": "./dist/index.js",
     "types": "./dist/index.d.ts",
     "publishConfig": {
