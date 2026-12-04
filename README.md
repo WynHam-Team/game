@@ -14,7 +14,7 @@ The boards use Components V2 and the modal `LabelBuilder`. Older discord.js vers
 ## Installation
 
 ```bash
-npm install wynham-games@beta discord.js
+npm install wynham-games discord.js
 ```
 
 ## Quick start
