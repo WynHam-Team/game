@@ -86,20 +86,24 @@ export class GameManager {
             if (player.bot) return void (await this.deny(interaction, gameLocale.manager.cantPlayWithBot, true));
             if (!(await this.checkCooldowns(interaction, gameLocale, `${player.id}-${GameNameType.Snake}`, `${player.id}-spam`))) return;
 
-            await new Snake(this, interaction, options, gameLocale).launch();
+            await new Snake(this, interaction, options, gameLocale).launch(interaction.replied);
         },
 
         [GameNameType.Connect4]: async (interaction, options, gameLocale) => {
             if (!(await this.checkDuelCooldowns(interaction, GameNameType.Connect4, options.players, gameLocale))) return;
-            if (!(await this.invitePlayers(interaction, GameNameType.Connect4, options.players, gameLocale, options.lang?.inviteTitle ?? gameLocale.connect4.inviteTitle))) return;
-            await new Connect4(this, interaction, options, gameLocale).launch();
+            const accepted = await this.invitePlayers(interaction, GameNameType.Connect4, options.players, gameLocale, options.lang?.inviteTitle ?? gameLocale.connect4.inviteTitle);
+            if (!accepted) return;
+            await new Connect4(this, accepted, options, gameLocale).launch();
         },
 
         [GameNameType.RPS]: async (interaction, options, gameLocale) => {
             if (!(await this.checkDuelCooldowns(interaction, GameNameType.RPS, options.players, gameLocale))) return;
             /* A bot opponent cannot answer an invite: it plays straight away. */
-            if (!options.players[1].bot && !(await this.invitePlayers(interaction, GameNameType.RPS, options.players, gameLocale, options.lang?.inviteTitle ?? gameLocale.rps.inviteTitle))) return;
-            await new RPS(this, interaction, options, gameLocale).launch();
+            if (options.players[1].bot) return new RPS(this, interaction, options, gameLocale).launch(interaction.replied);
+
+            const accepted = await this.invitePlayers(interaction, GameNameType.RPS, options.players, gameLocale, options.lang?.inviteTitle ?? gameLocale.rps.inviteTitle);
+            if (!accepted) return;
+            await new RPS(this, accepted, options, gameLocale).launch();
         },
 
         [GameNameType.TicTacToe]: async (interaction, options, gameLocale) => {
@@ -107,20 +111,24 @@ export class GameManager {
 
             if (options.players[1].bot) {
                 /* A difficulty set by the developer skips the menu. */
-                const difficulty = options.difficulty ?? (await new MenuSelectDifficulty(this, interaction, GameNameType.TicTacToe, options.players, gameLocale.difficulty).ask());
-                if (!difficulty) return;
-                await new TicTacToe(this, interaction, { ...options, difficulty }, gameLocale).launch();
+                if (options.difficulty) return new TicTacToe(this, interaction, options, gameLocale).launch(interaction.replied);
+
+                const choice = await new MenuSelectDifficulty(this, interaction, GameNameType.TicTacToe, options.players, gameLocale.difficulty).ask();
+                if (!choice) return;
+                await new TicTacToe(this, choice.interaction, { ...options, difficulty: choice.difficulty }, gameLocale).launch();
                 return;
             }
 
-            if (!(await this.invitePlayers(interaction, GameNameType.TicTacToe, options.players, gameLocale, options.lang?.inviteTitle ?? gameLocale.tictactoe.inviteTitle))) return;
-            await new TicTacToe(this, interaction, options, gameLocale).launch();
+            const accepted = await this.invitePlayers(interaction, GameNameType.TicTacToe, options.players, gameLocale, options.lang?.inviteTitle ?? gameLocale.tictactoe.inviteTitle);
+            if (!accepted) return;
+            await new TicTacToe(this, accepted, options, gameLocale).launch();
         },
 
         [GameNameType.Hangman]: async (interaction, options, gameLocale) => {
             if (!(await this.checkDuelCooldowns(interaction, GameNameType.Hangman, options.players, gameLocale))) return;
-            if (!(await this.invitePlayers(interaction, GameNameType.Hangman, options.players, gameLocale, options.lang?.inviteTitle ?? gameLocale.hangman.inviteTitle))) return;
-            await new Hangman(this, interaction, options, gameLocale).launch();
+            const accepted = await this.invitePlayers(interaction, GameNameType.Hangman, options.players, gameLocale, options.lang?.inviteTitle ?? gameLocale.hangman.inviteTitle);
+            if (!accepted) return;
+            await new Hangman(this, accepted, options, gameLocale).launch();
         },
     };
 
@@ -161,9 +169,9 @@ export class GameManager {
         });
     }
 
-    /** Checks the players then waits for the challenged one to accept the invite. */
-    private async invitePlayers(interaction: RepliableInteraction, gameName: GameNameType, players: [User, User], gameLocale: GameLocale, title: string): Promise<boolean> {
-        if (!(await this.validatePlayers(interaction, players, gameLocale))) return false;
+    /** Checks the players then waits for the challenged one to accept the invite. Resolves to the interaction the game must edit, or `null`. */
+    private async invitePlayers(interaction: RepliableInteraction, gameName: GameNameType, players: [User, User], gameLocale: GameLocale, title: string): Promise<RepliableInteraction | null> {
+        if (!(await this.validatePlayers(interaction, players, gameLocale))) return null;
         return new MenuWaitPlayer(this, interaction, gameName, players, title, gameLocale.invite).ask();
     }
 

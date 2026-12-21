@@ -40,16 +40,16 @@ export class MenuWaitPlayer {
         this.cooldownKey = `${players[0].id}-${players[1].id}-${gameName}`;
     }
 
-    /** Sends the invite and resolves to whether the challenged player accepted it. */
-    async ask(): Promise<boolean> {
-        const [challenger, challenged] = this.players;
+    /** Sends the invite and resolves to the interaction the game must edit, or `null` if it was not accepted. */
+    async ask(): Promise<RepliableInteraction | null> {
+        const challenged = this.players[1];
 
         const response = await safeFollowUp(this.interaction, {
             components: [this.buildContainer(this.locale.question(`<@${challenged.id}>`), Colors.Green)],
             flags: MessageFlags.IsComponentsV2,
         });
         /* The channel or the interaction token is gone: nothing to wait for. */
-        if (!response) return false;
+        if (!response) return null;
 
         this.manager.cooldowns.add(this.cooldownKey, MENU_TIMEOUT);
 
@@ -69,19 +69,18 @@ export class MenuWaitPlayer {
             .catch(() => null);
 
         if (!btn) {
-            await safeEdit(this.interaction, { components: [this.buildContainer(this.locale.timeout(challenged.username), Colors.Red, true)] });
+            await safeEdit(this.interaction, { components: [this.buildContainer(this.locale.timeout(challenged.username), Colors.Red, true)], message: response });
             this.manager.cooldowns.delete(this.cooldownKey);
-            return false;
+            return null;
         }
 
         if (btn.customId === "invite_decline") {
             await safeUpdate(btn, { components: [this.buildContainer(this.locale.declined(challenged.username), Colors.Red, true)] });
             this.manager.cooldowns.delete(this.cooldownKey);
-            return false;
+            return null;
         }
 
-        await safeDeferUpdate(btn);
-        return true;
+        return (await safeDeferUpdate(btn)) ? btn : this.interaction;
     }
 
     private buildContainer(status: string, color: number, disabled = false): ContainerBuilder {
@@ -123,8 +122,8 @@ export class MenuSelectDifficulty {
         this.cooldownKey = `${players[0].id}-${players[1].id}-${gameName}`;
     }
 
-    /** Shows the menu and resolves to the challenger's choice, or `null` on timeout. */
-    async ask(): Promise<BotDifficulty | null> {
+    /** Shows the menu and resolves to the challenger's choice with the interaction the game must edit, or `null` on timeout. */
+    async ask(): Promise<{ difficulty: BotDifficulty; interaction: RepliableInteraction } | null> {
         const response = await safeFollowUp(this.interaction, {
             components: [this.buildContainer()],
             flags: MessageFlags.IsComponentsV2,
@@ -157,8 +156,8 @@ export class MenuSelectDifficulty {
         const found = DIFFICULTY_BUTTONS.find(b => b.id === btn.customId);
         if (!found) return null;
 
-        await safeUpdate(btn, { components: [this.buildContainer(true, this.locale.starting(this.locale[found.key]))] });
-        return found.value;
+        const updated = await safeUpdate(btn, { components: [this.buildContainer(true, this.locale.starting(this.locale[found.key]))] });
+        return { difficulty: found.value, interaction: updated ? btn : this.interaction };
     }
 
     private buildContainer(disabled = false, status = this.locale.selectPrompt, color: number = this.manager.colors.play): ContainerBuilder {

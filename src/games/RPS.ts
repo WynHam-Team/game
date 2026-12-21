@@ -26,7 +26,7 @@ const BEATS: Record<Choice, Choice> = {
 
 const CHOICES: Choice[] = [Choice.Rock, Choice.Paper, Choice.Scissors];
 
-/* Hard cap on the game's length, restarted after every choice like the idle timer. */
+/* Longest a game stays open without a choice, whatever `turnTimeout` says. */
 const GAME_TIME = 300_000;
 
 export default class RPS extends BaseGame {
@@ -36,8 +36,7 @@ export default class RPS extends BaseGame {
     private readonly title: string;
     private readonly loc: RPSLocale;
     private readonly labels: Record<Choice, string>;
-    private readonly turnTimeout: number;
-    /* How long the game stays open without a choice: the first of the two collector timers to fire. */
+    /* How long the game stays open without a choice. */
     private readonly closeDelay: number;
     /* Choice of each player, indexed like `players`. `null` until they pick. */
     private choices: [Choice | null, Choice | null] = [null, null];
@@ -45,8 +44,7 @@ export default class RPS extends BaseGame {
     constructor(manager: GameManagerType, interaction: RepliableInteraction, options: RPSOptions, gameLocale: GameLocale) {
         super(GameNameType.RPS, manager, interaction, `${options.players[0].id}-${options.players[1].id}-${GameNameType.RPS}`, gameLocale);
         this.players = options.players;
-        this.turnTimeout = (options.turnTimeout ?? 30) * 1000;
-        this.closeDelay = Math.min(this.turnTimeout, GAME_TIME);
+        this.closeDelay = Math.min((options.turnTimeout ?? 30) * 1000, GAME_TIME);
 
         this.loc = gameLocale.rps;
         this.labels = {
@@ -71,7 +69,7 @@ export default class RPS extends BaseGame {
         this.title = lang.title ?? this.loc.title;
     }
 
-    async launch(): Promise<void> {
+    protected async start(): Promise<void> {
         this.manager.cooldowns.replace(this.cooldownKey, 300_000);
 
         const message = await this.render(this.buildContainer(this.loc.makeChoice, this.colors.play));
@@ -80,8 +78,7 @@ export default class RPS extends BaseGame {
         this.bindCollector(
             message.createMessageComponentCollector({
                 componentType: ComponentType.Button,
-                time: GAME_TIME,
-                idle: this.turnTimeout,
+                time: this.closeDelay,
                 filter: this.onlyUsers(this.players, this.loc.notYourGame),
             }),
             (btn: ButtonInteraction) => this.handleButton(btn),
@@ -120,7 +117,7 @@ export default class RPS extends BaseGame {
         if (c1 !== null && c2 !== null) return void (await this.resolve(c1, c2));
 
         this.collector?.resetTimer();
-        this.manager.cooldowns.reset(this.cooldownKey, 120_000);
+        this.manager.cooldowns.reset(this.cooldownKey, GAME_TIME);
 
         await this.render(this.buildContainer(this.loc.waiting(this.players[idx].username), this.colors.play));
     }

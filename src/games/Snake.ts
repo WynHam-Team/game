@@ -32,7 +32,7 @@ const OPPOSITE: Record<Direction, Direction> = {
 
 const isDirection = (value: string): value is Direction => Object.hasOwn(DELTAS, value);
 
-/* Hard cap on the game's length, restarted after every move like the idle timer. */
+/* Longest a game stays open without a move, whatever `turnTimeout` says. */
 const GAME_TIME = 600_000;
 
 const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
@@ -45,8 +45,7 @@ export default class Snake extends BaseGame {
     private readonly loc: SnakeLocale;
     private readonly width: number;
     private readonly height: number;
-    private readonly turnTimeout: number;
-    /* How long the game stays open without a move: the first of the two collector timers to fire. */
+    /* How long the game stays open without a move. */
     private readonly closeDelay: number;
 
     /*
@@ -65,8 +64,7 @@ export default class Snake extends BaseGame {
     constructor(manager: GameManagerType, interaction: RepliableInteraction, options: SnakeOptions, gameLocale: GameLocale) {
         super(GameNameType.Snake, manager, interaction, `${options.player.id}-${GameNameType.Snake}`, gameLocale);
         this.player = options.player;
-        this.turnTimeout = (options.turnTimeout ?? 30) * 1000;
-        this.closeDelay = Math.min(this.turnTimeout, GAME_TIME);
+        this.closeDelay = Math.min((options.turnTimeout ?? 30) * 1000, GAME_TIME);
 
         this.loc = gameLocale.snake;
 
@@ -93,7 +91,7 @@ export default class Snake extends BaseGame {
         this.spawnFood();
     }
 
-    async launch(): Promise<void> {
+    protected async start(): Promise<void> {
         this.manager.cooldowns.replace(this.cooldownKey, 600_000);
 
         const message = await this.render(this.buildContainer(this.loc.start, this.colors.play));
@@ -102,8 +100,7 @@ export default class Snake extends BaseGame {
         this.bindCollector(
             message.createMessageComponentCollector({
                 componentType: ComponentType.Button,
-                time: GAME_TIME,
-                idle: this.turnTimeout,
+                time: this.closeDelay,
                 filter: this.onlyUsers([this.player], this.loc.notYourGame),
             }),
             (btn: ButtonInteraction) => this.handleButton(btn),

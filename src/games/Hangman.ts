@@ -24,7 +24,7 @@ import {
     ModalSubmitInteraction,
 } from "discord.js";
 
-/* Hard cap on the game's length, restarted after every guess like the idle timer. */
+/* Longest a game stays open without a guess, whatever `turnTimeout` says. */
 const GAME_TIME = 300_000;
 
 export default class Hangman extends BaseGame {
@@ -36,18 +36,17 @@ export default class Hangman extends BaseGame {
     private currentPlayer: 0 | 1 = 0;
     private readonly word: string;
     private readonly wordLetters: readonly string[];
-    /* Letters and full words already tried (correct or not). */
+    /* Letters already tried (correct or not). */
     private readonly guessed = new Set<string>();
+    private readonly wrongWords: string[] = [];
     private wrongCount = 0;
-    private readonly turnTimeout: number;
-    /* How long the game stays open without a guess: the first of the two collector timers to fire. */
+    /* How long the game stays open without a guess. */
     private readonly closeDelay: number;
 
     constructor(manager: GameManagerType, interaction: RepliableInteraction, options: HangmanOptions, gameLocale: GameLocale) {
         super(GameNameType.Hangman, manager, interaction, `${options.players[0].id}-${options.players[1].id}-${GameNameType.Hangman}`, gameLocale);
         this.players = options.players;
-        this.turnTimeout = (options.turnTimeout ?? 30) * 1000;
-        this.closeDelay = Math.min(this.turnTimeout, GAME_TIME);
+        this.closeDelay = Math.min((options.turnTimeout ?? 30) * 1000, GAME_TIME);
 
         this.loc = gameLocale.hangman;
 
@@ -128,16 +127,16 @@ export default class Hangman extends BaseGame {
         /* The turn may have moved on while the modal was open (`serialize` already skips an ended game). */
         if (this.players[this.currentPlayer]!.id !== player.id) return void (await this.warn(modalSubmit, this.loc.notYourTurn));
 
-        const guess = modalSubmit.fields.getTextInputValue("value").toUpperCase().trim();
+        const guess = modalSubmit.fields.getTextInputValue("value").normalize("NFD").replace(/\p{M}/gu, "").toUpperCase().trim();
         if (guess === this.word) {
             return void (await this.finish(this.buildContainer(this.loc.win(player.username, this.word), this.colors.win, true)));
         }
 
-        if (this.guessed.has(guess)) return void (await this.warn(modalSubmit, this.loc.alreadyGuessedWord(guess)));
+        if (this.wrongWords.includes(guess)) return void (await this.warn(modalSubmit, this.loc.alreadyGuessedWord(guess)));
 
         /* A wrong full-word guess costs two lives. */
         this.wrongCount = Math.min(this.wrongCount + 2, this.lifeCount);
-        this.guessed.add(guess);
+        this.wrongWords.push(guess);
 
         await this.nextTurnOrLose();
     }
@@ -159,8 +158,7 @@ export default class Hangman extends BaseGame {
         const livesLeft = this.lifeCount - this.wrongCount;
         const lives = "❤️".repeat(livesLeft) + "🖤".repeat(this.wrongCount);
         const wordLine = `\`${this.wordLetters.map(l => (this.guessed.has(l) ? l : "_")).join(" ")}\``;
-        /* Full-word guesses are always wrong (a right one ends the game), even when they are a substring of the word. */
-        const wrong = [...this.guessed].filter(g => g.length > 1 || !this.word.includes(g));
+        const wrong = [...this.guessed].filter(l => !this.word.includes(l)).concat(this.wrongWords);
         const wrongLine = wrong.length ? this.loc.wrongLetters(wrong.join(", ")) : this.loc.noWrongLetters;
 
         const base = new ContainerBuilder()
@@ -199,12 +197,12 @@ export default class Hangman extends BaseGame {
     }
 
     private buildModalWord(customId: string) {
-        const textInputWord = new TextInputBuilder().setCustomId("value").setStyle(TextInputStyle.Paragraph).setMaxLength(50).setMinLength(1);
+        const textInputWord = new TextInputBuilder().setCustomId("value").setStyle(TextInputStyle.Paragraph).setMaxLength(50).setMinLength(2);
         const labelWord = new LabelBuilder().setLabel(this.loc.modalLabel).setTextInputComponent(textInputWord);
         return new ModalBuilder().setTitle(this.loc.modalTitle).setCustomId(customId).setLabelComponents(labelWord);
     }
 
-    async launch(): Promise<void> {
+    protected async start(): Promise<void> {
         this.manager.cooldowns.replace(this.cooldownKey, 300_000);
 
         const message = await this.render(this.buildContainer(this.loc.firstTurn(userMention(this.players[this.currentPlayer]!.id))));
@@ -212,8 +210,7 @@ export default class Hangman extends BaseGame {
 
         this.bindCollector(
             message.createMessageComponentCollector({
-                time: GAME_TIME,
-                idle: this.turnTimeout,
+                time: this.closeDelay,
                 filter: this.onlyUsers(this.players, this.loc.notYourGame),
             }),
             (i: StringSelectMenuInteraction | ButtonInteraction) => this.handleComponents(i),

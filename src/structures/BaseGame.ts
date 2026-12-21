@@ -1,6 +1,6 @@
 import { safeEdit, safeFollowUp, safeNotify, reportError } from "@/structures/Errors";
 import type { GameLocale, GameManagerType, GameNameType, TimerLocale } from "@/structures/Types";
-import { Colors, ContainerBuilder, InteractionCollector, MessageComponentInteraction, MessageFlags, RepliableInteraction, User } from "discord.js";
+import { Colors, ContainerBuilder, InteractionCollector, type Message, MessageComponentInteraction, MessageFlags, RepliableInteraction, User } from "discord.js";
 
 /** Shared plumbing for every game: guarded Discord calls, collector wiring and cleanup. */
 export abstract class BaseGame {
@@ -9,9 +9,12 @@ export abstract class BaseGame {
     protected readonly manager: GameManagerType;
     protected readonly cooldownKey: string;
     private readonly timerLoc: TimerLocale;
+    private readonly source: RepliableInteraction;
 
     /* Game state, changes while the game runs. */
     protected interaction: RepliableInteraction;
+    private ownMessage: Message | null = null;
+    private separate = false;
     protected collector: InteractionCollector<any> | null = null;
     /** Set once the game is over, so delayed work (timers, pending modals) can bail out. */
     protected ended = false;
@@ -23,14 +26,25 @@ export abstract class BaseGame {
         this.manager = manager;
         this.cooldownKey = cooldownKey;
         this.timerLoc = gameLocale.timer;
+        this.source = interaction;
         this.interaction = interaction;
     }
 
-    abstract launch(): Promise<void>;
+    protected abstract start(): Promise<void>;
+
+    async launch(separate = false): Promise<void> {
+        this.separate = separate;
+        try {
+            await this.start();
+        } catch (error) {
+            this.cleanup();
+            throw error;
+        }
+    }
 
     /**
      * "Game ends in…" line for a game that closes after `delay` ms without a move.
-     * Build it right when the collector timers are (re)armed: Discord then counts down by itself, no edit needed.
+     * Build it right when the collector timer is (re)armed: Discord then counts down by itself, no edit needed.
      */
     protected closingLine(delay: number): string {
         return this.timerLoc.closesIn(String(Math.floor((Date.now() + delay) / 1000)));
@@ -48,13 +62,13 @@ export abstract class BaseGame {
         };
     }
 
-    /** Wires the collector: errors go to the handler, and a `time`/`idle` end closes the game with `onTimeout()`. */
+    /** Wires the collector: errors go to the handler, a `time` end closes the game with `onTimeout()`, any other end frees the players. */
     protected bindCollector(collector: InteractionCollector<any>, onCollect: (i: any) => Promise<void>, onTimeout: () => ContainerBuilder): void {
         this.collector = collector;
         collector.on("collect", i => void onCollect(i).catch(error => this.report(error)));
         collector.on("end", (_, reason) => {
-            if (reason === "time" || reason === "idle") void this.finish(onTimeout()).catch(error => this.report(error));
-            if (reason === "messageDelete") return this.cleanup();
+            if (reason === "time") void this.finish(onTimeout()).catch(error => this.report(error));
+            else if (!this.ended) this.cleanup();
         });
     }
 
@@ -71,8 +85,13 @@ export abstract class BaseGame {
     }
 
     /** Shows `container` on the game message. Resolves to `null` when the message is gone. */
-    protected render(container: ContainerBuilder) {
-        return this.edit({ components: [container], flags: MessageFlags.IsComponentsV2 });
+    protected async render(container: ContainerBuilder): Promise<Message | null> {
+        if (this.separate && !this.ownMessage) {
+            this.ownMessage = await this.followUp(this.interaction, { components: [container], flags: MessageFlags.IsComponentsV2 });
+            return this.ownMessage;
+        }
+        const message = this.ownMessage && this.interaction === this.source ? this.ownMessage : "@original";
+        return this.edit({ components: [container], flags: MessageFlags.IsComponentsV2, message });
     }
 
     /** Ends the game and shows its final state. */

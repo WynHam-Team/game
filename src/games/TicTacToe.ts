@@ -40,7 +40,7 @@ const WIN_LINES = [
 const LINES_THROUGH: readonly (readonly [number, number, number])[][] = Array.from({ length: 9 }, (_, cell) => WIN_LINES.filter(line => line[0] === cell || line[1] === cell || line[2] === cell));
 
 const BOT_DELAY = 800;
-/* Hard cap on the game's length, restarted after every move like the idle timer. */
+/* Longest a game stays open without a move, whatever `turnTimeout` says. */
 const GAME_TIME = 300_000;
 
 export default class TicTacToe extends BaseGame {
@@ -55,15 +55,13 @@ export default class TicTacToe extends BaseGame {
     private currentPlayer: 0 | 1;
     /* Set once a win is detected, used to highlight the winning cells. */
     private winLine: readonly [number, number, number] | null = null;
-    private readonly turnTimeout: number;
-    /* How long the game stays open without a move: the first of the two collector timers to fire. */
+    /* How long the game stays open without a move. */
     private readonly closeDelay: number;
 
     constructor(manager: GameManagerType, interaction: RepliableInteraction, options: TicTacToeOptions, gameLocale: GameLocale) {
         super(GameNameType.TicTacToe, manager, interaction, `${options.players[0].id}-${options.players[1].id}-${GameNameType.TicTacToe}`, gameLocale);
         this.players = options.players;
-        this.turnTimeout = (options.turnTimeout ?? 30) * 1000;
-        this.closeDelay = Math.min(this.turnTimeout, GAME_TIME);
+        this.closeDelay = Math.min((options.turnTimeout ?? 30) * 1000, GAME_TIME);
         this.currentPlayer = Math.random() < 0.5 ? 0 : 1;
         this.difficulty = options.difficulty ?? BotDifficulty.Hard;
         this.loc = gameLocale.tictactoe;
@@ -136,7 +134,7 @@ export default class TicTacToe extends BaseGame {
             .addActionRowComponents(...this.createButtons(disabled));
     }
 
-    async launch(): Promise<void> {
+    protected async start(): Promise<void> {
         this.manager.cooldowns.replace(this.cooldownKey, 300_000);
 
         const first = this.players[this.currentPlayer]!;
@@ -146,8 +144,7 @@ export default class TicTacToe extends BaseGame {
         this.bindCollector(
             message.createMessageComponentCollector({
                 componentType: ComponentType.Button,
-                time: GAME_TIME,
-                idle: this.turnTimeout,
+                time: this.closeDelay,
                 filter: this.onlyUsers(this.players, this.loc.notYourGame),
             }),
             (btn: ButtonInteraction) => this.handleButton(btn),

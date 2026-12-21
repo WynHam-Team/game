@@ -41,6 +41,7 @@ export default class Connect4 extends BaseGame {
     private readonly heights = new Int8Array(COLS).fill(ROWS - 1);
     private readonly winMask = new Uint8Array(ROWS * COLS);
     private readonly turnTimeout: number;
+    private readonly gameTime: number;
     private currentPlayer: 0 | 1;
     private turnTimer: ReturnType<typeof setTimeout> | null = null;
     private consecutiveMisses = 0;
@@ -51,6 +52,7 @@ export default class Connect4 extends BaseGame {
         this.players = options.players;
         this.currentPlayer = Math.random() < 0.5 ? 0 : 1;
         this.turnTimeout = (options.turnTimeout ?? 30) * 1000;
+        this.gameTime = Math.max(300_000, this.turnTimeout + 30_000);
 
         this.loc = gameLocale.connect4;
         const lang = options.lang ?? {};
@@ -190,13 +192,18 @@ export default class Connect4 extends BaseGame {
 
         this.currentPlayer = this.currentPlayer === 0 ? 1 : 0;
         const next = this.players[this.currentPlayer]!;
-        await this.render(this.buildContainer(this.loc.turnTimeout(this.cellEmoji(this.currentPlayer + 1), userMention(next.id), this.deadline()), this.colors.play));
+
+        this.manager.cooldowns.reset(this.cooldownKey, this.gameTime);
+        if (this.collector) this.collector.resetTimer();
+
+        const message = await this.render(this.buildContainer(this.loc.turnTimeout(this.cellEmoji(this.currentPlayer + 1), userMention(next.id), this.deadline()), this.colors.play));
+        if (!message) return this.cleanup();
 
         this.startTurnTimer();
     }
 
-    async launch(): Promise<void> {
-        this.manager.cooldowns.replace(this.cooldownKey, 300_000);
+    protected async start(): Promise<void> {
+        this.manager.cooldowns.replace(this.cooldownKey, this.gameTime);
 
         const firstPlayer = this.players[this.currentPlayer]!;
         const firstStatus = this.loc.turn(this.cellEmoji(this.currentPlayer + 1), userMention(firstPlayer.id), this.deadline());
@@ -207,7 +214,7 @@ export default class Connect4 extends BaseGame {
         this.bindCollector(
             message.createMessageComponentCollector({
                 componentType: this.inputType === InputType.SelectMenu ? ComponentType.StringSelect : ComponentType.Button,
-                time: 300_000,
+                time: this.gameTime,
                 filter: this.onlyUsers(this.players, this.loc.notYourGame),
             }),
             (i: ButtonInteraction | StringSelectMenuInteraction) => this.playMove(i.isStringSelectMenu() ? Number(i.values[0]) : Number(i.customId.split("_")[1]), i),
@@ -241,7 +248,7 @@ export default class Connect4 extends BaseGame {
         this.currentPlayer = this.currentPlayer === 0 ? 1 : 0;
         const next = this.players[this.currentPlayer]!;
 
-        this.manager.cooldowns.reset(this.cooldownKey, 300_000);
+        this.manager.cooldowns.reset(this.cooldownKey, this.gameTime);
         this.collector?.resetTimer();
 
         await this.render(this.buildContainer(this.loc.turn(this.cellEmoji(this.currentPlayer + 1), userMention(next.id), this.deadline()), this.colors.play));
