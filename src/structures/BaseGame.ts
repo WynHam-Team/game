@@ -54,6 +54,7 @@ export abstract class BaseGame {
         collector.on("collect", i => void onCollect(i).catch(error => this.report(error)));
         collector.on("end", (_, reason) => {
             if (reason === "time" || reason === "idle") void this.finish(onTimeout()).catch(error => this.report(error));
+            if (reason === "messageDelete") return this.cleanup();
         });
     }
 
